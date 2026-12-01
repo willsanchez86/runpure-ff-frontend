@@ -1,16 +1,14 @@
-/** Overlay manager (foundation spec §10): one scrim overlay at a time, dialog
- * semantics, ESC + scrim-click close, focus trapped inside and returned to the
- * opener on close. Deferred from step 2 to its first consumer (the card). */
+/** Overlay manager (foundation spec §10; ADR-0030) on the browser's native modal
+ * <dialog>: the browser moves focus in, makes the page behind inert, closes
+ * on Escape and returns focus to the opener on close. Scrim clicks close it
+ * too. No document listeners or focus-trap code (owner, 2026-11-29). */
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import styles from "./overlay.module.css";
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/** Scrim + dialog. `wide` centers a 980px panel (compare/columns); default is
- * the right-side 1060px card panel. */
+/** A modal dialog. `centered` shows a 980px panel (compare/columns); default
+ * is the right-side 1060px card panel. */
 export function Modal({
   label,
   onClose,
@@ -22,61 +20,35 @@ export function Modal({
   children: ReactNode;
   centered?: boolean;
 }) {
-  const panelRef = useRef<HTMLDivElement>(null);
-  const openerRef = useRef<Element | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  useEffect(() => {
-    // remember the opener so focus returns to it on close
-    openerRef.current = document.activeElement;
-    const panel = panelRef.current;
-    panel?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab" || !panel) return;
-      // focus trap: cycle within the dialog
-      const nodes = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)];
-      const first = nodes.at(0);
-      const last = nodes.at(-1);
-      if (!first || !last) return;
-      // Tab wraps at the dialog's edges: focus never escapes while open
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
+  // showModal() is the dialog's only way to open as a modal, so it is called
+  // once through the ref (ADR-0030). A layout effect so close() runs before React
+  // removes the element, which lets the browser return focus to the opener.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    dialog?.showModal();
     return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-      const opener = openerRef.current;
-      if (opener instanceof HTMLElement) opener.focus();
+      dialog?.close();
     };
-  }, [onClose]);
+  }, []);
 
   return (
-    <div
-      className={`${styles.scrim} ${centered ? styles.centered : ""}`}
-      onMouseDown={(event) => {
-        // clicks on the scrim itself close; clicks inside the panel don't
+    <dialog
+      ref={dialogRef}
+      aria-label={label}
+      className={`${styles.dialog} ${centered ? styles.centered : styles.side}`}
+      onCancel={(event) => {
+        // Escape: let the parent unmount the dialog instead of the browser hiding it
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        // a click on the dialog element itself is a click on its backdrop (the scrim)
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={label}
-        className={`${styles.panel} ${centered ? styles.panelCentered : ""}`}
-      >
-        {children}
-      </div>
-    </div>
+      <div className={styles.content}>{children}</div>
+    </dialog>
   );
 }

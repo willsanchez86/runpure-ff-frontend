@@ -1,39 +1,46 @@
 /* Scrim + modal shells — ported from prototype (.scrim, .pcard, modal sizing). */
 
-.scrim {
-  position: fixed;
-  inset: 0;
+/* The <dialog> is the panel; its ::backdrop is the scrim. Native dialogs sit
+ * in the browser's top layer, so no z-index is needed. */
+.dialog {
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  max-width: none;
+  max-height: none;
+}
+
+.dialog::backdrop {
   background: rgba(6, 9, 14, 0.6);
   backdrop-filter: blur(2px);
-  z-index: 100;
-  display: flex;
-  justify-content: flex-end;
 }
 
-.centered {
-  justify-content: center;
-  align-items: flex-start;
-  padding: 3vh 12px;
-}
-
-.panel {
+/* the player card: a full-height panel on the right */
+.side {
   width: min(1060px, 96vw);
-  background: var(--bg);
-  border-left: 1px solid var(--line-2);
   height: 100%;
-  overflow: auto;
-  box-shadow: var(--shadow-pop);
+  margin: 0 0 0 auto;
+  border-left: 1px solid var(--line-2);
   animation: slidein 0.18s ease;
 }
 
-.panelCentered {
+/* compare and columns: a centred panel */
+.centered {
   width: min(980px, 96vw);
-  height: auto;
   max-height: 94vh;
+  margin: 3vh auto auto;
   border: 1px solid var(--line-2);
   border-radius: 14px;
-  margin: auto;
   animation: popin 0.18s ease;
+}
+
+/* the dialog's own box never scrolls, so backdrop clicks stay distinguishable */
+.content {
+  height: 100%;
+  max-height: inherit;
+  overflow: auto;
 }
 
 @keyframes slidein {
@@ -59,8 +66,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel,
-  .panelCentered {
+  .side,
+  .centered {
     animation: none;
   }
 }

@@ -3,7 +3,8 @@
  * control persists through settings (F7) except the season (session, PE3). */
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { MenuPopover } from "@/components/overlay/MenuPopover";
 import { SEASONS } from "@/lib/api/sources";
 import type { SeasonModel } from "@/lib/scoring/types";
 import type { PosFilter } from "@/lib/settings/model";
@@ -16,7 +17,8 @@ const MORE: { v: PosFilter; label: string }[] = [
   { v: "FLEX", label: "FLEX · RB/WR/TE" },
 ];
 
-/** A dropdown shell: button + panel, outside-click/ESC close. */
+/** A dropdown: button + panel on the native popover (Escape, outside click
+ * and stacking handled by the browser). */
 function Dropdown({
   label,
   right,
@@ -26,46 +28,19 @@ function Dropdown({
   right?: boolean;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    // outside click or Escape closes the open panel
-    const onDown = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
   return (
-    <div className={styles.ddwrap} ref={ref}>
-      <button
-        type="button"
-        className={styles.btn}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => {
-          setOpen((wasOpen) => !wasOpen);
-        }}
-      >
-        {label} <span aria-hidden>▾</span>
-      </button>
-      {open && (
-        <div
-          className={`${styles.ddpanel} ${right ? styles.ddright : ""}`}
-          role="menu"
-        >
-          {children}
-        </div>
-      )}
-    </div>
+    <MenuPopover
+      align={right ? "end" : "start"}
+      triggerClassName={styles.btn}
+      panelClassName={styles.ddpanel}
+      trigger={
+        <>
+          {label} <span aria-hidden>▾</span>
+        </>
+      }
+    >
+      {children}
+    </MenuPopover>
   );
 }
 

@@ -157,21 +157,12 @@
 }
 
 .ddpanel {
-  position: absolute;
-  z-index: 40;
-  top: calc(100% + 6px);
-  left: 0;
   min-width: 210px;
   background: var(--panel-2);
   border: 1px solid var(--line-2);
   border-radius: 10px;
   padding: 7px;
   box-shadow: var(--shadow-pop);
-}
-
-.ddright {
-  left: auto;
-  right: 0;
 }
 
 .ddsec {
@@ -603,22 +594,6 @@
   color: var(--muted);
 }
 
-.ease {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--text-2);
-  font-size: 12px;
-}
-
-.ease i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex: none;
-  display: inline-block;
-}
-
 .snapbar {
   display: inline-flex;
   align-items: center;
@@ -798,4 +773,17 @@
   margin-top: 10px;
   line-height: 1.5;
   max-width: 76ch;
+}
+
+/* Matchup cell: "@ MIA (6th)" over its kickoff time (owner, 2026-11-29) */
+.matchupCell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.25;
+}
+
+.matchupTime {
+  color: var(--muted);
+  font-size: 11px;
 }

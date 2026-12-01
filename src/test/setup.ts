@@ -7,3 +7,20 @@ import { afterEach } from "vitest";
 afterEach(() => {
   cleanup();
 });
+
+// jsdom lacks HTMLDialogElement.showModal/close; real browsers provide them
+const dialogProto: object = HTMLDialogElement.prototype;
+if (!("showModal" in dialogProto)) {
+  Object.defineProperties(dialogProto, {
+    showModal: {
+      value(this: HTMLDialogElement) {
+        this.open = true;
+      },
+    },
+    close: {
+      value(this: HTMLDialogElement) {
+        this.open = false;
+      },
+    },
+  });
+}

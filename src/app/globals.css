@@ -8,6 +8,16 @@
   padding: 0;
 }
 
+/* An open modal dialog stops the page behind it scrolling (CSS only; no
+ * script), and the reserved scrollbar gutter keeps the layout from shifting. */
+html {
+  scrollbar-gutter: stable;
+}
+
+html:has(dialog:modal) {
+  overflow: hidden;
+}
+
 html,
 body {
   background: var(--bg);

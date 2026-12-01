@@ -40,9 +40,15 @@ export function filterRows(
     if (settings.teamFilter !== "ALL" && player.team !== settings.teamFilter)
       return false;
     if (settings.injFilter !== "ALL") {
+      // HEALTHY = neither tag; otherwise either tag equals the chosen status
       if (settings.injFilter === "HEALTHY") {
-        if (player.injuryStatus != null) return false;
-      } else if (player.injuryStatus !== settings.injFilter) return false;
+        if (player.rosterStatus != null || player.gameStatus != null)
+          return false;
+      } else if (
+        player.rosterStatus !== settings.injFilter &&
+        player.gameStatus !== settings.injFilter
+      )
+        return false;
     }
     if (settings.byeFilter !== "ALL") {
       const bye = player.team

@@ -163,7 +163,10 @@ async function fetchSeason(season: number): Promise<SeasonData> {
     draftYear: row.draftYear ?? null,
     draftRound: row.draftRound ?? null,
     draftPick: row.draftPick ?? null,
-    injuryStatus: row.injuryStatus ?? null,
+    rosterStatus: row.rosterStatus ?? null,
+    rosterStatusDescription: row.rosterStatusDescription ?? null,
+    rosterStatusDetail: row.rosterStatusDetail ?? null,
+    gameStatus: row.gameStatus ?? null,
     practiceStatus: row.practiceStatus ?? null,
   }));
   const positionOf = new Map(

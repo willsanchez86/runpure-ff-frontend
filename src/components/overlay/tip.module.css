@@ -1,0 +1,86 @@
+/* Explanation tip (Tip.tsx): a trigger button, a CSS hover/focus preview and
+ * the click/tap popover. Both bubbles are fixed-position and placed by CSS
+ * anchor positioning, so a scrolling table never clips them. */
+
+.wrap {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+/* a plain trigger looks like its content; :where keeps these resets weaker
+ * than any look a caller passes in */
+:where(.trigger) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: help;
+}
+
+.trigger[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* shared look of the preview and the popover */
+.preview,
+.bubble {
+  position: fixed;
+  inset: auto;
+  z-index: 50;
+  width: max-content;
+  max-width: 260px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-3);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.45;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+  position-try-fallbacks: flip-block, flip-inline;
+}
+
+/* below the trigger, from its left or right edge */
+.start {
+  position-area: bottom span-right;
+}
+
+.end {
+  position-area: bottom span-left;
+}
+
+/* the preview keeps a transparent strip above it, so the pointer can cross
+ * from the trigger onto it without the hover ending */
+.preview {
+  display: none;
+  margin: 0;
+  border-top: 6px solid transparent;
+  background-clip: padding-box;
+}
+
+.wrap:hover .preview,
+.wrap:has(.trigger:focus-visible) .preview {
+  display: block;
+}
+
+/* once opened by click or tap, the popover replaces the preview */
+.wrap:has(:popover-open) .preview {
+  display: none;
+}
+
+.bubble {
+  margin: 6px 0 0;
+}

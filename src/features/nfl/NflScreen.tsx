@@ -4,6 +4,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Tip } from "@/components/overlay/Tip";
 import { CURRENT_SEASON } from "@/lib/api/sources";
 import { useSeasonModel } from "@/features/players/usePlayersModel";
 import { GameCard } from "./GameCard";
@@ -191,13 +192,9 @@ export function NflScreen() {
           </h3>
           <div className={styles.byelist}>
             {byes.map((team) => (
-              <span
-                key={team.abbr}
-                className={styles.byechip}
-                title={team.name}
-              >
+              <Tip key={team.abbr} tip={team.name} className={styles.byechip}>
                 {team.abbr}
-              </span>
+              </Tip>
             ))}
           </div>
         </div>

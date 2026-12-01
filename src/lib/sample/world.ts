@@ -412,7 +412,10 @@ export function identity(): Identity {
       draftYear: isDef ? null : SAMPLE.season - yrs,
       draftRound: isDef ? null : round,
       draftPick: isDef ? null : round ? (round - 1) * 32 + pickIn : 0,
-      injuryStatus: null,
+      rosterStatus: null,
+      rosterStatusDescription: null,
+      rosterStatusDetail: null,
+      gameStatus: null,
       practiceStatus: null,
       role,
       recv,
@@ -488,8 +491,9 @@ export function identity(): Identity {
       player.position === "RB" && player.depth === 1 && player.talent > 1.1,
   );
   if (star) {
-    star.injuryStatus = "IR";
-    star.practiceStatus = "Did not practice";
+    star.rosterStatus = "RES";
+    star.rosterStatusDescription = "On the reserve list";
+    star.rosterStatusDetail = "R/Injured";
   }
   identityMemo = { teams, abbrs, players };
   return identityMemo;
@@ -1051,11 +1055,14 @@ export function buildSeason(season: number): SeasonData {
       for (let week = st; week < st + len; week++) miss.add(week);
       if (isCurrent) {
         if (miss.has(SAMPLE.currentWeek)) {
-          status = len >= 3 ? "IR" : "O";
-          practice = "Did not practice";
+          status = "Out";
+          practice = "Did Not Participate In Practice";
         } else if (miss.has(SAMPLE.currentWeek - 1)) {
-          status = "Q";
-          practice = pr.next() < 0.5 ? "Limited" : "Full";
+          status = "Questionable";
+          practice =
+            pr.next() < 0.5
+              ? "Limited Participation in Practice"
+              : "Full Participation in Practice";
         }
       }
     }
@@ -1085,7 +1092,7 @@ export function buildSeason(season: number): SeasonData {
         );
 
     const isRookieNoGames = isCurrent && player.rookieNoGames;
-    const isIrStar = isCurrent && player.injuryStatus === "IR";
+    const isIrStar = isCurrent && player.rosterStatus === "RES";
     for (let week = 1; week <= lastWeek; week++) {
       const team =
         tradeWeek && tradeTeam && week >= tradeWeek
@@ -1124,7 +1131,12 @@ export function buildSeason(season: number): SeasonData {
 
     seasonPlayers.push({
       ...playerPublic(player),
-      injuryStatus: isCurrent ? (player.injuryStatus ?? status) : null,
+      rosterStatus: isCurrent ? player.rosterStatus : null,
+      rosterStatusDescription: isCurrent
+        ? player.rosterStatusDescription
+        : null,
+      rosterStatusDetail: isCurrent ? player.rosterStatusDetail : null,
+      gameStatus: isCurrent ? status : null,
       practiceStatus: isCurrent ? (player.practiceStatus ?? practice) : null,
       team: isCurrent ? player.team : baseTeam,
     });

@@ -41,7 +41,8 @@ export interface Settings {
   /** "ALL" or a team abbreviation (e.g. "KC"). */
   teamFilter: string;
   /** Injury filter: Questionable / Out / Injured Reserve. */
-  injFilter: "ALL" | "HEALTHY" | "Q" | "O" | "IR";
+  /** "ALL", "HEALTHY", or a status value as published (a roster code or a game status). */
+  injFilter: string;
   /** "ALL" or a specific bye week number. */
   byeFilter: "ALL" | number;
   /** Minimum games played in range. */

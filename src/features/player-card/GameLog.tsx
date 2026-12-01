@@ -1,16 +1,21 @@
 /** Game log (player spec §6.2): season pills 2026→2022; WK · RESULT · OPP ·
  * position stat groups · FPTS · SNP%; cells heat-mapped within their column,
- * polarity position-aware; byes/missed are gap rows; upcoming weeks are blank
- * rows with the matchup chip; traded weeks show the team played for. */
+ * polarity position-aware; byes are gap rows; missed weeks show the result,
+ * opponent and zeros (owner, 2026-11-29); upcoming weeks are blank
+ * rows; every week's OPP carries the opponent's rank in points allowed to the
+ * position, e.g. "@ MIA (6th)" (owner, 2026-11-29); traded weeks show the team
+ * played for. */
 "use client";
 
+import { InfoTip } from "@/components/overlay/InfoTip";
+import { Tip } from "@/components/overlay/Tip";
 import { SEASONS } from "@/lib/api/sources";
-import { matchup } from "@/lib/scoring/engine";
-import type { SeasonModel, WeekEntry } from "@/lib/scoring/types";
-import { MatchChip } from "@/features/players/cells";
+import { opponentMatchup } from "@/lib/scoring/engine";
+import type { SeasonModel, WeekEntry, WeekResult } from "@/lib/scoring/types";
+import { MatchRank } from "@/features/players/cells";
 import pstyles from "@/features/players/players.module.css";
 import { useSeasonModel } from "@/features/players/usePlayersModel";
-import { BAD_KEYS, logSpec, type LogCol } from "./logSpec";
+import { logSpec, type LogCol } from "./logSpec";
 import styles from "./card.module.css";
 
 /** The tab body: pills + the heat table for the selected season. */
@@ -55,9 +60,34 @@ export function GameLog({
 const intFormat = (v: number): string =>
   Number.isInteger(v) ? String(v) : String(Math.round(v));
 
+/** Cell backgrounds for tiers 0-2 (red, yellow, green); the number is always printed. */
+const TIER_BG = [
+  "rgba(213,81,81,0.38)",
+  "rgba(205,178,60,0.32)",
+  "rgba(47,174,95,0.42)",
+] as const;
+
 /** Each column formats its own value (branch-by-data); null stays a gap. */
 const fmtCell = (col: LogCol, v: number | null): string =>
   v == null ? "–" : (col.format ?? intFormat)(v);
+
+/** The team's final score and W/L for a week, or a dash when not final. */
+function ResultCell({ res }: { res: WeekResult | undefined }) {
+  if (!res) return <span className={pstyles.gap}>—</span>;
+  return (
+    <>
+      <span
+        className={`${styles.wl} ${res.wl === "W" ? styles.wlW : res.wl === "L" ? styles.wlL : styles.wlT}`}
+      >
+        {res.wl}
+      </span>{" "}
+      <span className="num">
+        {res.us}–{res.them}
+      </span>
+      {res.ot && <span className={styles.otm}> OT</span>}
+    </>
+  );
+}
 
 function HeatTable({
   model,
@@ -92,34 +122,11 @@ function HeatTable({
     }
   }
 
-  // per-column domains over played rows, for heat shading
-  // per-column min/max over played rows scales each cell's shade
-  const domains = (() => {
-    const byColumn = new Map<string, [number, number]>();
-    for (const col of cols) {
-      if (col.proj) continue;
-      const vals: number[] = [];
-      for (const { entry } of rows) {
-        if (entry.kind !== "played") continue;
-        const value = col.fpts ? entry.pts : col.get(entry.line);
-        if (typeof value === "number") vals.push(value);
-      }
-      if (vals.length)
-        byColumn.set(col.k, [Math.min(...vals), Math.max(...vals)]);
-    }
-    return byColumn;
-  })();
-
-  const badSet = BAD_KEYS[pos] ?? new Set<string>();
-  const heatBg = (col: LogCol, value: number | null): string | undefined => {
-    if (value == null) return undefined;
-    const dom = domains.get(col.k);
-    if (!dom) return undefined;
-    const [mn, mx] = dom;
-    const ratio = mx === mn ? 0.4 : (value - mn) / (mx - mn);
-    const alpha = (0.05 + 0.42 * ratio).toFixed(3);
-    const rgb = badSet.has(col.k) ? "var(--heat-bad)" : "var(--heat-good)";
-    return `rgba(${rgb === "var(--heat-bad)" ? "213,81,81" : "47,174,95"},${alpha})`;
+  // fixed bands (owner, 2026-11-29): red, yellow, green
+  const tierBg = (col: LogCol, value: number | null): string | undefined => {
+    if (value == null || !col.tier) return undefined;
+    const tier = col.tier(value);
+    return tier == null ? undefined : TIER_BG[tier];
   };
 
   if (!player || !weeks)
@@ -130,7 +137,7 @@ function HeatTable({
       <div className={styles.tw}>
         <table
           className={styles.heatlog}
-          aria-label={`${String(model.season)} game log for ${player.name}: result, opponent and per-week stats; played cells shaded by value within each column; upcoming weeks show matchup difficulty with blank stats`}
+          aria-label={`${String(model.season)} game log for ${player.name}: result, opponent and per-week stats; played cells graded red, yellow or green on fixed bands; FPTS is not shaded; RANK is the week's rank at the position; each opponent shows its rank in fantasy points allowed to the position; upcoming weeks have blank stats`}
         >
           <thead>
             <tr className="grouprow">
@@ -161,43 +168,96 @@ function HeatTable({
                   }
                 >
                   {column.label}
+                  {column.info && (
+                    <InfoTip label={column.label}>{column.info}</InfoTip>
+                  )}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
             {rows.map(({ week, entry }) => {
-              // gap rows: byes and missed weeks never render as zeros
-              if (entry.kind === "bye" || entry.kind === "missed") {
+              // byes stay gap rows
+              if (entry.kind === "bye") {
                 return (
                   <tr key={week} className={styles.gaprow}>
                     <td className="l">Wk {week}</td>
                     <td className="l dim" colSpan={cols.length + 2}>
-                      {entry.kind === "bye" ? "Bye week" : "Did not play"}
+                      Bye week
                     </td>
                   </tr>
                 );
               }
-              // upcoming rows keep blank stats and show only the matchup chip
-              if (entry.kind === "upcoming") {
-                const difficulty = entry.opponent
-                  ? matchup(model, player.team, pos, week)
-                  : null;
+              // a missed week shows the team's result, the opponent and zeros
+              // (owner, 2026-11-29); it is still skipped by GP, averages and charts
+              if (entry.kind === "missed") {
                 return (
-                  <tr
-                    key={week}
-                    className={styles.uprow}
-                    title="Upcoming — no stats yet; chip shows the opponent's matchup difficulty."
-                  >
-                    <td className={`l ${styles.wk}`}>Wk {week}</td>
+                  <tr key={week}>
+                    <td className="l" style={{ fontWeight: 600 }}>
+                      <Tip tip="Did not play: the team's result, with zeros for this player.">
+                        Wk {week}
+                      </Tip>
+                    </td>
+                    <td className="l">
+                      <ResultCell
+                        res={model.results.get(player.team ?? "")?.get(week)}
+                      />
+                    </td>
+                    <td className="l">
+                      {entry.home ? "vs" : "@"} {entry.opponent}{" "}
+                      <MatchRank
+                        matchup={opponentMatchup(model, entry.opponent, pos)}
+                      />
+                    </td>
+                    {cols.map((column, colIndex) => {
+                      const sep = groupStarts.has(colIndex)
+                        ? ` ${styles.groupStart}`
+                        : "";
+                      if (column.proj) {
+                        return (
+                          <td
+                            key={column.k}
+                            className={`${styles.projcell}${sep}`}
+                          >
+                            –
+                          </td>
+                        );
+                      }
+                      return (
+                        <td
+                          key={column.k}
+                          className={`${column.fpts ? "fpts" : ""}${sep}`}
+                        >
+                          <span className="num">
+                            {column.rank ? "–" : fmtCell(column, 0)}
+                          </span>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              }
+              // upcoming rows keep blank stats
+              if (entry.kind === "upcoming") {
+                return (
+                  <tr key={week} className={styles.uprow}>
+                    <td className={`l ${styles.wk}`}>
+                      <Tip tip="Upcoming: no stats yet.">Wk {week}</Tip>
+                    </td>
                     <td className="l">
                       <span className={pstyles.gap}>—</span>
                     </td>
                     <td className="l">
                       {entry.opponent ? (
                         <>
-                          vs {entry.opponent}{" "}
-                          {difficulty && <MatchChip matchup={difficulty} />}
+                          {entry.home ? "vs" : "@"} {entry.opponent}{" "}
+                          <MatchRank
+                            matchup={opponentMatchup(
+                              model,
+                              entry.opponent,
+                              pos,
+                            )}
+                          />
                         </>
                       ) : (
                         <span className={pstyles.gap}>BYE</span>
@@ -221,34 +281,27 @@ function HeatTable({
                     Wk {week}
                   </td>
                   <td className="l">
-                    {res ? (
-                      <>
-                        <span
-                          className={`${styles.wl} ${res.wl === "W" ? styles.wlW : res.wl === "L" ? styles.wlL : styles.wlT}`}
-                        >
-                          {res.wl}
-                        </span>{" "}
-                        <span className="num">
-                          {res.us}–{res.them}
-                        </span>
-                        {res.ot && <span className={styles.otm}> OT</span>}
-                      </>
-                    ) : (
-                      <span className={pstyles.gap}>—</span>
-                    )}
+                    <ResultCell res={res} />
                   </td>
                   <td className="l">
                     {traded && (
-                      <span
+                      <Tip
+                        tip={`Played for ${line.teamPlayedFor} that week`}
                         className={styles.tradetag}
-                        title={`Played for ${line.teamPlayedFor} that week`}
                       >
                         {line.teamPlayedFor}
-                      </span>
+                      </Tip>
                     )}{" "}
-                    {line.opponent
-                      ? `${line.home ? "vs" : "@"} ${line.opponent}`
-                      : "BYE"}
+                    {line.opponent ? (
+                      <>
+                        {line.home ? "vs" : "@"} {line.opponent}{" "}
+                        <MatchRank
+                          matchup={opponentMatchup(model, line.opponent, pos)}
+                        />
+                      </>
+                    ) : (
+                      "BYE"
+                    )}
                   </td>
                   {cols.map((column, colIndex) => {
                     const sep = groupStarts.has(colIndex)
@@ -259,18 +312,21 @@ function HeatTable({
                         <td
                           key={column.k}
                           className={`${styles.projcell}${sep}`}
-                          title="Projections have no Phase 1 source — designed-for stub."
                         >
                           –
                         </td>
                       );
                     }
-                    const value = column.fpts ? entry.pts : column.get(line);
+                    const value = column.fpts
+                      ? entry.pts
+                      : column.rank
+                        ? entry.rank
+                        : column.get(line);
                     return (
                       <td
                         key={column.k}
                         className={`${column.fpts ? "fpts" : ""}${sep}`}
-                        style={{ background: heatBg(column, value) }}
+                        style={{ background: tierBg(column, value) }}
                       >
                         <span className="num">{fmtCell(column, value)}</span>
                       </td>
@@ -284,11 +340,13 @@ function HeatTable({
       </div>
       <div className={styles.heatnote}>
         RESULT is the team&apos;s final score &amp; W/L that week. Cells are
-        shaded by magnitude within each column — green = production, red =
-        negative plays (interceptions, fumbles, sacks taken, points allowed).
-        The number is always shown, so colour is never the only cue. Upcoming
-        weeks keep blank stats and show the opponent&apos;s matchup-difficulty
-        dot. <span className="dim">PROJ is alpha designed-for stub.</span>
+        graded on fixed bands: red, yellow or green (for interceptions, fumbles,
+        sacks and points allowed, fewer is greener). FPTS is not shaded; RANK is
+        the week&apos;s rank at the position. The number is always shown, so
+        colour is never the only cue. OPP shows the opponent&apos;s current rank
+        in fantasy points allowed to this position: red = tough (8th or better),
+        green = easy (25th or worse). Upcoming weeks keep blank stats.{" "}
+        <span className="dim">PROJ is alpha designed-for stub.</span>
       </div>
     </div>
   );

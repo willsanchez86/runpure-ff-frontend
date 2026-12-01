@@ -1,0 +1,88 @@
+/* Error and crash pages (foundation spec §5 states): one centred panel in the
+ * sign-in page's style; the not-found page sits in the shell's content area. */
+
+.page {
+  min-height: 60vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.full {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.box {
+  max-width: 420px;
+  text-align: center;
+}
+
+.box h1 {
+  font-size: 20px;
+  margin: 0 0 8px;
+}
+
+.box p {
+  color: var(--text-2);
+  margin: 0 0 18px;
+  line-height: 1.5;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.primary,
+.secondary {
+  display: inline-block;
+  padding: 8px 14px;
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: #fff;
+}
+
+.secondary {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+
+/* not-found: an ordinary screen body inside the app shell */
+.notFound {
+  max-width: 640px;
+  padding: 28px 24px;
+}
+
+.notFound h1 {
+  font-size: 22px;
+  margin: 0 0 12px;
+}
+
+.notFound p {
+  color: var(--text-2);
+  margin: 0 0 6px;
+  line-height: 1.5;
+}
+
+.notFound ul {
+  margin: 16px 0 0;
+  padding-left: 18px;
+  line-height: 1.9;
+}
+
+.notFound a {
+  color: var(--accent);
+}

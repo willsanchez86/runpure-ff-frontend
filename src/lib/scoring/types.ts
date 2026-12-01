@@ -16,13 +16,15 @@ export interface RangeConfig {
   perGame: boolean;
 }
 
-/** One week on a player's season: played, a bye gap, a missed gap, or (current
- * season only) an upcoming week. Gaps are never zeros (design language). */
+/** One week on a player's season: played, a bye gap, a missed week, or (current
+ * season only) an upcoming week. A missed week carries the opponent so the game
+ * log can show its result and zeros (owner, 2026-11-29); averages, ranks and
+ * charts still skip it. */
 export type WeekEntry =
-  | { kind: "played"; line: StatLine; pts: number }
+  | { kind: "played"; line: StatLine; pts: number; rank: number }
   | { kind: "bye" }
-  | { kind: "missed" }
-  | { kind: "upcoming"; opponent: string | null };
+  | { kind: "missed"; opponent: string; home: boolean }
+  | { kind: "upcoming"; opponent: string | null; home: boolean };
 
 /** A team's final result for one week, joined from games. */
 export interface WeekResult {
@@ -40,6 +42,15 @@ export interface Matchup {
   opponent: string;
   rank: number;
   label: "Tough" | "Even" | "Easy";
+}
+
+/** A team's game in a week with its matchup difficulty: where it is played
+ * and when it kicks off (the players page's Matchup column, owner 2026-11-29). */
+export interface MatchupGame extends Matchup {
+  /** True when the team is at home. */
+  home: boolean;
+  /** Kickoff as an ISO instant (shown in Eastern time). */
+  kickoff: string;
 }
 
 /** Position-specific totals over the active range (prototype pstats.agg). */
@@ -145,6 +156,8 @@ export interface SeasonModel {
    * precomputed once so per-player stats stay O(1) per line. */
   teamPassAttempts: Map<string, number>;
   games: Game[];
+  /** team -> week -> that team's regular-season game. */
+  teamGames: Map<string, Map<number, Game>>;
 }
 
 /** Team info the model needs beyond the contract Team (alias for clarity). */

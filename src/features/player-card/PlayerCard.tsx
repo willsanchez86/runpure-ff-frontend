@@ -3,13 +3,14 @@
  * tabs that swap content. Follows the list's scoring and range controls. */
 "use client";
 
+import { Tip } from "@/components/overlay/Tip";
 import { useMemo, useState } from "react";
 import { Modal } from "@/components/overlay/Modal";
 import { CURRENT_SEASON } from "@/lib/api/sources";
 import { matchup } from "@/lib/scoring/engine";
 import type { RangeConfig, SeasonModel } from "@/lib/scoring/types";
 import { useSettings } from "@/lib/settings/SettingsProvider";
-import { Avatar, MatchChip, PosTag } from "@/features/players/cells";
+import { Avatar, hasStatus, MatchRank, PosTag } from "@/features/players/cells";
 import { useSeasonModel } from "@/features/players/usePlayersModel";
 import { GameLog } from "./GameLog";
 import { History, Overview, Splits, Trends } from "./sections";
@@ -189,14 +190,21 @@ export function PlayerCard({
                 Latest news · status only
               </div>
               <div className={styles.nbody}>
-                {player.injuryStatus
-                  ? `${player.name} is ${
-                      player.injuryStatus === "Q"
-                        ? "questionable"
-                        : player.injuryStatus === "O"
-                          ? "out"
-                          : "on injured reserve"
-                    }${player.practiceStatus ? ` (practice: ${player.practiceStatus.toLowerCase()})` : ""}.`
+                {hasStatus(player)
+                  ? [
+                      player.rosterStatus &&
+                        [
+                          player.rosterStatus,
+                          player.rosterStatusDescription,
+                          player.rosterStatusDetail,
+                        ]
+                          .filter(Boolean)
+                          .join(" · "),
+                      player.gameStatus &&
+                        `${player.gameStatus}${player.practiceStatus ? ` · Practice: ${player.practiceStatus}` : ""}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" — ")
                   : "No status to report. A real news feed arrives in a later phase from a separate provider."}
               </div>
             </div>
@@ -235,14 +243,6 @@ function CardHeader({
       : player.draftYear
         ? `${String(player.draftYear)} Undrafted`
         : null;
-  const statusWord =
-    player.injuryStatus === "Q"
-      ? "Questionable"
-      : player.injuryStatus === "O"
-        ? "Out"
-        : player.injuryStatus === "IR"
-          ? "Injured reserve"
-          : "Active";
 
   // DEF cards show team facts; player cards show the bio strip
   const bio: [string, string][] =
@@ -288,22 +288,23 @@ function CardHeader({
           </div>
         </div>
         <div className={styles.heroActs}>
-          <button
-            type="button"
+          <Tip
+            tip="Watchlist: arrives in a later phase"
             className={styles.iconbtn}
-            disabled
-            title="Watchlist — arrives in a later phase"
+            label="Watchlist (later phase)"
+            muted
+            align="end"
           >
             ★
-          </button>
-          <button
-            type="button"
+          </Tip>
+          <Tip
+            tip="Add to roster: needs a connected league (later phase)"
             className={`${styles.iconbtn} ${styles.addbtn}`}
-            disabled
-            title="Add to roster — needs a connected league (later phase)"
+            muted
+            align="end"
           >
             ADD soon
-          </button>
+          </Tip>
         </div>
       </div>
 
@@ -329,35 +330,45 @@ function CardHeader({
           </div>
           <div className={styles.rl}>{isIdp ? "IDP" : "OVERALL"} · est</div>
         </div>
-        <div
-          className={styles.rk}
-          title="Needs a connected league — later phase"
-        >
-          <div className={`${styles.rv} ${styles.rvStub}`}>—</div>
+        <div className={styles.rk}>
+          <Tip
+            tip="Needs a connected league (later phase)"
+            className={`${styles.rv} ${styles.rvStub}`}
+            label="% rostered: needs a connected league (later phase)"
+          >
+            —
+          </Tip>
           <div className={styles.rl}>% ROSTERED</div>
         </div>
-        <div
-          className={styles.rk}
-          title="Needs a connected league — later phase"
-        >
-          <div className={`${styles.rv} ${styles.rvStub}`}>—</div>
+        <div className={styles.rk}>
+          <Tip
+            tip="Needs a connected league (later phase)"
+            className={`${styles.rv} ${styles.rvStub}`}
+            label="% started: needs a connected league (later phase)"
+          >
+            —
+          </Tip>
           <div className={styles.rl}>% STARTED</div>
         </div>
       </div>
 
       <div className={styles.statusRow}>
+        {player.rosterStatus && (
+          <span className={`${styles.statusbar} ${styles.sbIR}`}>
+            <span className="k">Roster</span> {player.rosterStatus}
+            {player.rosterStatusDetail ? ` · ${player.rosterStatusDetail}` : ""}
+          </span>
+        )}
         <span
           className={`${styles.statusbar} ${
-            player.injuryStatus === "Q"
+            player.gameStatus === "Questionable"
               ? styles.sbQ
-              : player.injuryStatus === "O"
+              : player.gameStatus
                 ? styles.sbO
-                : player.injuryStatus === "IR"
-                  ? styles.sbIR
-                  : ""
+                : ""
           }`}
         >
-          <span className="k">Status</span> {statusWord}
+          <span className="k">Game status</span> {player.gameStatus ?? "—"}
         </span>
         {player.practiceStatus && (
           <span className={styles.statusbar}>
@@ -368,7 +379,8 @@ function CardHeader({
           <span className="k">Week {model.currentWeek}</span>{" "}
           {next ? (
             <>
-              vs {next.opponent} <MatchChip matchup={next} />
+              {next.home ? "vs" : "@"} {next.opponent}{" "}
+              <MatchRank matchup={next} />
             </>
           ) : (
             "Bye"

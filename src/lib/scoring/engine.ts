@@ -2,10 +2,11 @@
  * per player and computes everything the screens show — points, ranks, FPA →
  * matchup difficulty, placeholder projection — from raw stat lines. Pure;
  * memoized by callers per (season data, scoring config). */
-import type { SeasonData, StatLine } from "@/lib/api/contract";
+import type { Game, SeasonData, StatLine } from "@/lib/api/contract";
 import { score } from "./score";
 import type {
   Matchup,
+  MatchupGame,
   PlayerRangeStats,
   RangeAgg,
   RangeConfig,
@@ -60,6 +61,8 @@ export function buildSeasonModel(
 
   // games index: opponents + results per team/week
   const opponents = new Map<string, Map<number, string | null>>();
+  const homeWeeks = new Map<string, Set<number>>();
+  const teamGames = new Map<string, Map<number, Game>>();
   const results = new Map<string, Map<number, WeekResult>>();
   for (const team of data.teams) {
     opponents.set(team.abbr, new Map());
@@ -67,6 +70,14 @@ export function buildSeasonModel(
   }
   for (const game of regGames) {
     opponents.get(game.homeTeam)?.set(game.week, game.awayTeam);
+    for (const team of [game.homeTeam, game.awayTeam]) {
+      const byWeek = teamGames.get(team) ?? new Map<number, Game>();
+      byWeek.set(game.week, game);
+      teamGames.set(team, byWeek);
+    }
+    const homeSet = homeWeeks.get(game.homeTeam) ?? new Set<number>();
+    homeSet.add(game.week);
+    homeWeeks.set(game.homeTeam, homeSet);
     opponents.get(game.awayTeam)?.set(game.week, game.homeTeam);
     if (game.final && game.homeScore != null && game.awayScore != null) {
       const entry = (us: number, them: number): WeekResult => ({
@@ -112,22 +123,61 @@ export function buildSeasonModel(
     for (let week = 1; week <= seasonWeeks; week++) {
       const line = lines?.get(week);
       if (line) {
-        weekMap.set(week, { kind: "played", line, pts: score(line, cfg) });
+        // rank is filled once every player's week is scored (below)
+        weekMap.set(week, {
+          kind: "played",
+          line,
+          pts: score(line, cfg),
+          rank: 0,
+        });
         continue;
       }
       const opp = player.team
         ? (opponents.get(player.team)?.get(week) ?? null)
         : null;
       if (week > playedWeeks) {
-        weekMap.set(week, { kind: "upcoming", opponent: opp });
+        weekMap.set(week, {
+          kind: "upcoming",
+          opponent: opp,
+          home: player.team
+            ? (homeWeeks.get(player.team)?.has(week) ?? false)
+            : false,
+        });
       } else if (opp === null) {
         weekMap.set(week, { kind: "bye" });
       } else {
-        weekMap.set(week, { kind: "missed" });
+        weekMap.set(week, {
+          kind: "missed",
+          opponent: opp,
+          home: player.team
+            ? (homeWeeks.get(player.team)?.has(week) ?? false)
+            : false,
+        });
       }
     }
     weeks.set(player.id, weekMap);
   }
+
+  // weekly positional rank: 1 + players at the same position who scored more
+  // that week (game-log RANK column, owner 2026-11-29)
+  const weekPoints = new Map<string, number[]>();
+  for (const weekMap of weeks.values())
+    for (const [week, entry] of weekMap)
+      if (entry.kind === "played") {
+        const key = `${entry.line.position}|${String(week)}`;
+        const list = weekPoints.get(key) ?? [];
+        list.push(entry.pts);
+        weekPoints.set(key, list);
+      }
+  for (const list of weekPoints.values())
+    list.sort((pointsA, pointsB) => pointsB - pointsA);
+  for (const weekMap of weeks.values())
+    for (const [week, entry] of weekMap)
+      if (entry.kind === "played") {
+        const list =
+          weekPoints.get(`${entry.line.position}|${String(week)}`) ?? [];
+        entry.rank = 1 + list.findIndex((pts) => pts <= entry.pts);
+      }
 
   // every rank/projection below reads points through this one accessor
   const playedPts = (id: string): number[] => {
@@ -227,8 +277,10 @@ export function buildSeasonModel(
     const prev = playedPts(player.id);
     if (
       opp == null ||
-      player.injuryStatus === "O" ||
-      player.injuryStatus === "IR" ||
+      // any roster designation, or Out/Doubtful on the report: no projection
+      player.rosterStatus != null ||
+      player.gameStatus === "Out" ||
+      player.gameStatus === "Doubtful" ||
       prev.length === 0
     ) {
       projection.set(player.id, null);
@@ -247,8 +299,9 @@ export function buildSeasonModel(
     projection.set(
       player.id,
       // questionable players take the Overview's 10% haircut
-      Math.round(base * factor * (player.injuryStatus === "Q" ? 0.9 : 1) * 10) /
-        10,
+      Math.round(
+        base * factor * (player.gameStatus === "Questionable" ? 0.9 : 1) * 10,
+      ) / 10,
     );
   }
 
@@ -271,6 +324,7 @@ export function buildSeasonModel(
     opponents,
     teamPassAttempts,
     games: data.games,
+    teamGames,
   };
 }
 
@@ -281,10 +335,26 @@ export function matchup(
   team: string | null,
   position: string,
   week: number,
-): Matchup | null {
+): MatchupGame | null {
   if (!team) return null;
-  const opponent = model.opponents.get(team)?.get(week) ?? null;
-  if (opponent == null) return null;
+  const game = model.teamGames.get(team)?.get(week);
+  if (!game) return null;
+  const home = game.homeTeam === team;
+  return {
+    ...opponentMatchup(model, home ? game.awayTeam : game.homeTeam, position),
+    home,
+    kickoff: game.kickoff,
+  };
+}
+
+/** An opponent's season rank in fantasy points allowed to a position, with its
+ * difficulty tier (25th+ Easy, 8th- Tough). The game log shows it on every week
+ * using the rank as it stands now (owner, 2026-11-29). */
+export function opponentMatchup(
+  model: SeasonModel,
+  opponent: string,
+  position: string,
+): Matchup {
   const rank = model.fpaRank.get(opponent)?.get(position) ?? 16;
   return {
     opponent,

@@ -454,8 +454,9 @@
   border-left: 0;
 }
 
-.heatlog thead th.l,
-.heatlog td.l {
+/* `l` and `fpts` are plain (global) class names set in GameLog.tsx */
+.heatlog thead th:global(.l),
+.heatlog td:global(.l) {
   text-align: left;
 }
 
@@ -467,7 +468,7 @@
   white-space: nowrap;
 }
 
-.heatlog td.fpts {
+.heatlog td:global(.fpts) {
   font-weight: 700;
 }
 

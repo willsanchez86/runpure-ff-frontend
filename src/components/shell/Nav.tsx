@@ -3,6 +3,7 @@
  * interface design brief); dashed league-picker placeholder for later phases. */
 "use client";
 
+import { Tip } from "@/components/overlay/Tip";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import styles from "./Nav.module.css";
@@ -53,16 +54,16 @@ export function Nav() {
 
       <div className={styles.sec}>Coming later</div>
       {SOON_ITEMS.map((label) => (
-        <span
+        // later-phase items are visible but do nothing except explain (no dead ends)
+        <Tip
           key={label}
-          // later-phase items are visible but non-clickable (no dead ends)
+          tip="Planned for a later phase"
           className={`${styles.item} ${styles.soon}`}
-          aria-disabled="true"
-          title="Planned for a later phase"
+          muted
         >
           {label}
           <span className={styles.tag}>soon</span>
-        </span>
+        </Tip>
       ))}
 
       <div className={styles.leaguePick}>

@@ -1,0 +1,24 @@
+/* MenuPopover: undo the browser's centred popover defaults and place the
+ * panel under its button with CSS anchor positioning. */
+
+.panel {
+  position: fixed;
+  inset: auto;
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+  position-try-fallbacks: flip-block, flip-inline;
+}
+
+/* below the button, extending right from its left edge */
+.start {
+  position-area: bottom span-right;
+}
+
+/* below the button, extending left from its right edge */
+.end {
+  position-area: bottom span-left;
+}

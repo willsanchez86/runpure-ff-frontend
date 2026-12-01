@@ -14,7 +14,10 @@ query Players($season: Int!) {
     draftYear
     draftRound
     draftPick
-    injuryStatus
+    rosterStatus
+    rosterStatusDescription
+    rosterStatusDetail
+    gameStatus
     practiceStatus
   }
 }

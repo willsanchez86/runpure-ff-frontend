@@ -2,7 +2,12 @@
  * 3-game floor, range windows, matchup thresholds, scoring-switch cascade. */
 import { expect, test } from "vitest";
 import { buildSeason, SAMPLE } from "@/lib/sample/world";
-import { buildSeasonModel, matchup, playerRangeStats } from "./engine";
+import {
+  buildSeasonModel,
+  matchup,
+  opponentMatchup,
+  playerRangeStats,
+} from "./engine";
 
 const PPR = { fmt: "ppr", tePrem: false, ptd6: false } as const;
 const SEASON_RANGE = {
@@ -30,6 +35,30 @@ test("byes and missed weeks are gaps; averages divide by games played", () => {
       expect(stats.avg).toBeCloseTo(stats.total / played, 6);
     }
   }
+});
+
+test("missed and upcoming weeks carry the opponent and home flag", () => {
+  let checked = 0;
+  for (const player of model.players) {
+    const weeks = model.weeks.get(player.id);
+    if (!weeks || !player.team) continue;
+    for (const [week, entry] of weeks) {
+      if (entry.kind !== "missed" && entry.kind !== "upcoming") continue;
+      if (!entry.opponent) continue;
+      const scheduled = data.games.find(
+        (game) =>
+          game.week === week &&
+          (game.homeTeam === player.team || game.awayTeam === player.team),
+      );
+      expect(scheduled).toBeDefined();
+      expect(entry.home).toBe(scheduled?.homeTeam === player.team);
+      expect(entry.opponent).toBe(
+        entry.home ? scheduled?.awayTeam : scheduled?.homeTeam,
+      );
+      checked++;
+    }
+  }
+  expect(checked).toBeGreaterThan(0);
 });
 
 test("volatility needs at least 3 games", () => {
@@ -112,4 +141,40 @@ test("prior seasons have results for every played week (PE2)", () => {
     counted++;
   }
   expect(counted).toBeGreaterThanOrEqual(14);
+});
+
+test("opponentMatchup gives the same rank and tier as the weekly matchup", () => {
+  const team = data.teams[0].abbr;
+  for (let week = 1; week <= model.seasonWeeks; week++) {
+    const weekly = matchup(model, team, "WR", week);
+    if (!weekly) continue;
+    const { opponent, rank, label } = weekly;
+    expect(opponentMatchup(model, weekly.opponent, "WR")).toEqual({
+      opponent,
+      rank,
+      label,
+    });
+    // the weekly matchup also says where and when the game is played
+    const game = model.teamGames.get(team)?.get(week);
+    expect(weekly.home).toBe(game?.homeTeam === team);
+    expect(weekly.kickoff).toBe(game?.kickoff);
+  }
+});
+
+test("weekly rank: 1 + players at the same position who scored more that week", () => {
+  const byWeek = new Map<string, { id: string; pts: number; rank: number }[]>();
+  for (const [id, weekMap] of model.weeks)
+    for (const [week, entry] of weekMap)
+      if (entry.kind === "played") {
+        const key = `${entry.line.position}|${String(week)}`;
+        const list = byWeek.get(key) ?? [];
+        list.push({ id, pts: entry.pts, rank: entry.rank });
+        byWeek.set(key, list);
+      }
+  expect(byWeek.size).toBeGreaterThan(0);
+  for (const list of byWeek.values())
+    for (const row of list)
+      expect(row.rank).toBe(
+        1 + list.filter((other) => other.pts > row.pts).length,
+      );
 });

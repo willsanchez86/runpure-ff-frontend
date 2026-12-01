@@ -1,15 +1,17 @@
 /** Shared cell renderers (player spec §4.1; design-language rules: gaps never
  * zeros, averages beside games played, colour never the only cue). */
 import type { ReactNode } from "react";
-import type { Matchup, SeasonModel } from "@/lib/scoring/types";
+import { Tip } from "@/components/overlay/Tip";
+import type { Player } from "@/lib/api/contract";
+import type { Matchup, MatchupGame, SeasonModel } from "@/lib/scoring/types";
 import styles from "./players.module.css";
 
 /** A gap, not a zero (design language). */
 export function Gap({ text = "—" }: { text?: string }) {
   return (
-    <span className={styles.gap} title="A gap, not a zero — no game in range">
+    <Tip tip="A gap, not a zero: no game in range" className={styles.gap}>
       {text}
-    </span>
+    </Tip>
   );
 }
 
@@ -34,27 +36,21 @@ export const ord = (rank: number): string => {
   return `${String(rank)}${suffix}`;
 };
 
-/** Matchup chip: coloured dot + rank; the Easy/Even/Tough WORD rides on
- * title/aria so colour is never the only cue (design language). */
-export function MatchChip({ matchup }: { matchup: Matchup }) {
+/** Matchup rank as text, e.g. "(6th)", coloured by difficulty tier (game log,
+ * owner 2026-11-29); the Easy/Even/Tough word rides on title/aria so colour is
+ * never the only cue. */
+export function MatchRank({ matchup }: { matchup: Matchup }) {
   const color =
     matchup.label === "Easy"
       ? "var(--good)"
       : matchup.label === "Tough"
         ? "var(--crit)"
         : "var(--muted)";
+  const text = `${matchup.label} matchup: ${matchup.opponent} ranks ${ord(matchup.rank)} in fantasy points allowed`;
   return (
-    <span
-      className={styles.ease}
-      title={`${matchup.label} matchup (${ord(matchup.rank)})`}
-    >
-      <i
-        style={{ background: color }}
-        role="img"
-        aria-label={`${matchup.label} matchup`}
-      />
-      {ord(matchup.rank)}
-    </span>
+    <Tip tip={text} label={text}>
+      <span style={{ color }}>({ord(matchup.rank)})</span>
+    </Tip>
   );
 }
 
@@ -87,9 +83,9 @@ export function TierCell({ rank, pos }: { rank: number | null; pos: string }) {
     "var(--muted)",
   ];
   return (
-    <span className={styles.tier} title={`Season rank ${pos}${String(rank)}`}>
+    <Tip tip={`Season rank ${pos}${String(rank)}`} className={styles.tier}>
       <i style={{ background: colors[tier - 1] }} />T{tier}
-    </span>
+    </Tip>
   );
 }
 
@@ -205,6 +201,37 @@ export function Spark({
   );
 }
 
+/** Kickoff as Eastern-time day and time, e.g. "Sun 1:00PM" (owner,
+ * 2026-11-29: Eastern for now). */
+export function kickoffLabel(iso: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  }).formatToParts(new Date(iso));
+  const part = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((entry) => entry.type === type)?.value ?? "";
+  return `${part("weekday")} ${part("hour")}:${part("minute")}${part("dayPeriod")}`;
+}
+
+/** A week's matchup: "@ MIA (6th)" over its kickoff "Sun 1:00PM" (owner,
+ * 2026-11-29); "Bye" when the team doesn't play. */
+export function MatchupCell({ matchup }: { matchup: MatchupGame | null }) {
+  if (!matchup) return <span className="dim">Bye</span>;
+  return (
+    <span className={styles.matchupCell}>
+      <span>
+        {matchup.home ? "vs" : "@"} {matchup.opponent}{" "}
+        <MatchRank matchup={matchup} />
+      </span>
+      <span className={styles.matchupTime}>
+        {kickoffLabel(matchup.kickoff)}
+      </span>
+    </span>
+  );
+}
+
 /** Initials avatar disc (prototype look; no external images in Phase 1). */
 export function Avatar({
   name,
@@ -239,25 +266,56 @@ export function Avatar({
   );
 }
 
-/** Inline injury word beside the name (always text, never colour-only). */
-export function InjuryWord({
-  status,
-  practice,
-}: {
-  status: string | null;
-  practice: string | null;
-}) {
-  if (!status) return null;
-  const word = status === "Q" ? "QUES" : status === "O" ? "OUT" : "IR";
-  const cls =
-    status === "Q" ? styles.injQ : status === "O" ? styles.injO : styles.injIR;
+/** A player's status fields (contract Player). */
+type StatusFields = Pick<
+  Player,
+  | "rosterStatus"
+  | "rosterStatusDescription"
+  | "rosterStatusDetail"
+  | "gameStatus"
+  | "practiceStatus"
+>;
+
+/** True when the player has any status to show. */
+export function hasStatus(player: StatusFields): boolean {
+  return player.rosterStatus != null || player.gameStatus != null;
+}
+
+/** The player's status as published (owner, 2026-11-29): his roster
+ * designation from players.csv and his game status on his team's latest
+ * injury report, as two separate tags, each only when present. Every text is
+ * the source's own; each tag explains itself through the shared Tip. */
+export function StatusTags({ player }: { player: StatusFields }) {
+  const { rosterStatus, gameStatus } = player;
+  if (!rosterStatus && !gameStatus) return null;
+  const rosterTip = [
+    rosterStatus && player.rosterStatusDescription
+      ? `${rosterStatus}: ${player.rosterStatusDescription}`
+      : rosterStatus,
+    player.rosterStatusDetail,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const gameClass = gameStatus === "Questionable" ? styles.injQ : styles.injO;
   return (
-    <span
-      className={`${styles.injword} ${cls}`}
-      title={practice ? `Practice: ${practice}` : undefined}
-    >
-      {word}
-    </span>
+    <>
+      {rosterStatus && (
+        <Tip tip={rosterTip} className={`${styles.injword} ${styles.injIR}`}>
+          {rosterStatus}
+        </Tip>
+      )}
+      {gameStatus &&
+        (player.practiceStatus ? (
+          <Tip
+            tip={`Practice: ${player.practiceStatus}`}
+            className={`${styles.injword} ${gameClass}`}
+          >
+            {gameStatus}
+          </Tip>
+        ) : (
+          <span className={`${styles.injword} ${gameClass}`}>{gameStatus}</span>
+        ))}
+    </>
   );
 }
 

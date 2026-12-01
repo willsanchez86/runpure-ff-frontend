@@ -9,7 +9,8 @@ import { matchup } from "@/lib/scoring/engine";
 import type { SeasonModel } from "@/lib/scoring/types";
 import { colsKeyFor } from "@/lib/settings/model";
 import { useSettings } from "@/lib/settings/SettingsProvider";
-import { Avatar, InjuryWord, PosTag } from "./cells";
+import { Tip } from "@/components/overlay/Tip";
+import { PosTag, StatusTags } from "./cells";
 import { COLS, type ColCtx, type ColDef } from "./columns";
 import type { Row } from "./filtering";
 import { sortRows } from "./filtering";
@@ -134,12 +135,7 @@ export function PlayersTable({
             </tr>
             <tr>
               <th className={`ns ${styles.tickCell}`} aria-label="Select" />
-              <th
-                className={`ns ${styles.rankCell}`}
-                title="Row rank under the current sort"
-              >
-                #
-              </th>
+              <th className={`ns ${styles.rankCell}`}>#</th>
               <th className="l ns">Player</th>
               <th className="l ns">Pos</th>
               {cols.map((col, colIndex) => {
@@ -148,7 +144,6 @@ export function PlayersTable({
                   <th
                     key={col.key}
                     className={`${col.left ? "l " : ""}${isSorted ? "sorted " : ""}${groupStarts.has(colIndex) ? styles.groupStart : ""}`}
-                    title={col.tip}
                     aria-sort={
                       isSorted
                         ? sortDir === 1
@@ -208,7 +203,7 @@ export function PlayersTable({
   );
 }
 
-/** Row anatomy (player spec §4.5): tick · stubs · avatar · name+injury ·
+/** Row anatomy (player spec §4.5): tick · stubs · name+injury ·
  * subline · pos tag · stat cells. Click opens the card. */
 function PlayerRow({
   row,
@@ -268,32 +263,27 @@ function PlayerRow({
       </td>
       <td className="l">
         <span className={styles.pcell}>
-          <button
-            type="button"
+          <Tip
+            tip="Add to roster: needs a connected league (later phase)"
             className={`${styles.stub} ${styles.stubAdd}`}
-            disabled
-            title="Add to roster — needs a connected league (later phase)"
+            label="Add to roster (later phase)"
+            muted
           >
             +
-          </button>
-          <button
-            type="button"
+          </Tip>
+          <Tip
+            tip="Watchlist: arrives in a later phase"
             className={`${styles.stub} ${styles.stubStar}`}
-            disabled
-            title="Watchlist — arrives in a later phase"
+            label="Watchlist (later phase)"
+            muted
           >
             ★
-          </button>
-          <Avatar name={player.name} id={player.id} />
+          </Tip>
           <span className={styles.who}>
             <span className={styles.pname}>
               {player.name}
-              {model.isCurrent && (
-                <InjuryWord
-                  status={player.injuryStatus}
-                  practice={player.practiceStatus}
-                />
-              )}
+              {/* the current status shows in every view (owner, 2026-11-29) */}
+              <StatusTags player={player} />
             </span>
             <span className={styles.psub}>
               <span className={styles.psubPos} data-pos={player.position}>
@@ -301,7 +291,7 @@ function PlayerRow({
               </span>
               {` · ${player.team ?? "FA"}`}
               {bye ? ` (${String(bye)})` : ""}
-              {next ? ` · vs ${next.opponent}` : ""}
+              {next ? ` · ${next.home ? "vs" : "@"} ${next.opponent}` : ""}
             </span>
           </span>
         </span>

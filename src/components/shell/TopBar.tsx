@@ -3,7 +3,8 @@
  * (spec §6.3 wires it to the contract's dataFreshness field). */
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { MenuPopover } from "@/components/overlay/MenuPopover";
+import { Tip } from "@/components/overlay/Tip";
 import { useFreshness } from "@/lib/api/hooks";
 import { IS_SAMPLE_MODE } from "@/lib/api/sources";
 import { useAuth } from "@/lib/auth/AuthProvider";
@@ -36,11 +37,8 @@ function freshnessText(loadedAt: string | null | undefined): {
 function FreshNote() {
   const freshness = useFreshness();
   const { text, stale } = freshnessText(freshness.data?.statsLoadedAt);
-  return (
-    <span
-      className={stale ? `${styles.fresh} ${styles.stale}` : styles.fresh}
-      title={stale ? "Data is older than 24 hours" : undefined}
-    >
+  const note = (
+    <span className={stale ? `${styles.fresh} ${styles.stale}` : styles.fresh}>
       <span className={styles.dot} aria-hidden />
       <span className={styles.freshTxt}>
         {text}
@@ -48,30 +46,17 @@ function FreshNote() {
       </span>
     </span>
   );
+  if (!stale) return note;
+  return (
+    <Tip tip="Data is older than 24 hours: the daily 06:00 Eastern load hasn't run since.">
+      {note}
+    </Tip>
+  );
 }
 
 /** Sticky bar above every screen; collapses per the prototype's breakpoints. */
 export function TopBar() {
   const { user, signOutUser } = useAuth();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    // listeners exist only while the menu is open
-    if (!menuOpen) return;
-    const onDown = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [menuOpen]);
 
   // initials from the first letters of up to two name parts
   const initials = (user?.name ?? "?")
@@ -85,43 +70,36 @@ export function TopBar() {
     <header className={styles.topbar}>
       <FreshNote />
       <span className={styles.spacer} />
-      <div className={styles.acctWrap} ref={menuRef}>
+      <MenuPopover
+        align="end"
+        triggerClassName={styles.acct}
+        panelClassName={styles.menu}
+        trigger={
+          <>
+            <span className={styles.avatar} aria-hidden>
+              {initials}
+            </span>
+            <span className={styles.who}>
+              {user?.name}
+              <small>{user?.email}</small>
+            </span>
+          </>
+        }
+      >
+        <div className={styles.menuHead}>
+          <b>{user?.name}</b>
+          <small>{user?.email}</small>
+        </div>
         <button
           type="button"
-          className={styles.acct}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
+          role="menuitem"
           onClick={() => {
-            setMenuOpen((open) => !open);
+            void signOutUser();
           }}
         >
-          <span className={styles.avatar} aria-hidden>
-            {initials}
-          </span>
-          <span className={styles.who}>
-            {user?.name}
-            <small>{user?.email}</small>
-          </span>
+          Sign out
         </button>
-        {menuOpen && (
-          <div className={styles.menu} role="menu">
-            <div className={styles.menuHead}>
-              <b>{user?.name}</b>
-              <small>{user?.email}</small>
-            </div>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setMenuOpen(false);
-                void signOutUser();
-              }}
-            >
-              Sign out
-            </button>
-          </div>
-        )}
-      </div>
+      </MenuPopover>
     </header>
   );
 }

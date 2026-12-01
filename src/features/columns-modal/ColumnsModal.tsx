@@ -5,6 +5,7 @@
 
 import { useState } from "react";
 import { Modal } from "@/components/overlay/Modal";
+import { Tip } from "@/components/overlay/Tip";
 import type { SeasonModel } from "@/lib/scoring/types";
 import {
   colsKeyFor,
@@ -47,6 +48,18 @@ type Draft = Pick<
   | "colsDEF"
   | "colsIDP"
 >;
+
+/** Every distinct status value among the season's players: roster codes
+ * first, then game statuses, each as published. */
+function statusOptions(model: SeasonModel): string[] {
+  const roster = new Set<string>();
+  const game = new Set<string>();
+  for (const player of model.players) {
+    if (player.rosterStatus) roster.add(player.rosterStatus);
+    if (player.gameStatus) game.add(player.gameStatus);
+  }
+  return [...[...roster].sort(), ...[...game].sort()];
+}
 
 /** The modal; mounts only while open. */
 export function ColumnsModal({
@@ -183,15 +196,18 @@ export function ColumnsModal({
                   value={draft.injFilter}
                   onChange={(event) => {
                     patch({
-                      injFilter: event.target.value as Draft["injFilter"],
+                      injFilter: event.target.value,
                     });
                   }}
                 >
                   <option value="ALL">Any</option>
                   <option value="HEALTHY">Healthy only</option>
-                  <option value="Q">Questionable</option>
-                  <option value="O">Out</option>
-                  <option value="IR">Injured reserve</option>
+                  {/* the statuses in the data, as published (no list of ours) */}
+                  {statusOptions(model).map((status) => (
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
+                  ))}
                 </select>
               </label>
               <label className={styles.field}>
@@ -239,20 +255,22 @@ export function ColumnsModal({
                 />
                 Rookies only
               </label>
-              <label
-                className={`${styles.check} ${styles.soon}`}
-                title="Needs first connected league — later phase"
-              >
-                <input type="checkbox" disabled /> Free agents
-                <span className={pstyles.soontag}>soon</span>
-              </label>
-              <label
-                className={`${styles.check} ${styles.soon}`}
-                title="Arrives in first later phase"
-              >
-                <input type="checkbox" disabled /> Watchlist
-                <span className={pstyles.soontag}>soon</span>
-              </label>
+              <span className={`${styles.check} ${styles.soon}`}>
+                <label>
+                  <input type="checkbox" disabled /> Free agents
+                </label>
+                <Tip tip="Needs a first connected league (later phase)" muted>
+                  <span className={pstyles.soontag}>soon</span>
+                </Tip>
+              </span>
+              <span className={`${styles.check} ${styles.soon}`}>
+                <label>
+                  <input type="checkbox" disabled /> Watchlist
+                </label>
+                <Tip tip="Arrives in the first later phase" muted>
+                  <span className={pstyles.soontag}>soon</span>
+                </Tip>
+              </span>
             </div>
             <div className={styles.display}>
               <div className={styles.cft}>Display</div>

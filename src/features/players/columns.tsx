@@ -3,6 +3,7 @@
  * direction and renderer. Counting-stat columns respect the per-game toggle. */
 import type { ReactNode } from "react";
 import type { Player } from "@/lib/api/contract";
+import { Tip } from "@/components/overlay/Tip";
 import { matchup } from "@/lib/scoring/engine";
 import type { SeasonModel } from "@/lib/scoring/types";
 import type { Settings } from "@/lib/settings/model";
@@ -10,7 +11,7 @@ import type { Row } from "./filtering";
 import {
   f1,
   Gap,
-  MatchChip,
+  MatchupCell,
   SnapBar,
   Spark,
   SplitPair,
@@ -21,6 +22,16 @@ import {
 export interface ColCtx {
   model: SeasonModel;
   settings: Settings;
+}
+
+/** The week the Matchup column shows (owner, 2026-11-29): a single-week
+ * custom range shows that week; otherwise the current week, which a past
+ * season doesn't have (null). */
+export function matchupWeek(ctx: ColCtx): number | null {
+  const { settings, model } = ctx;
+  if (settings.range === "custom" && settings.cwkFrom === settings.cwkTo)
+    return settings.cwkFrom;
+  return model.isCurrent ? model.currentWeek : null;
 }
 
 /** One column definition. */
@@ -117,9 +128,9 @@ export const COLS: Partial<Record<string, ColDef>> = {
     get: (row) => row.stats.sd,
     render: (row) =>
       row.stats.sd == null ? (
-        <span className="dim" title="Needs at least 3 games played">
+        <Tip tip="Needs at least 3 games played" className="dim">
           —
-        </span>
+        </Tip>
       ) : (
         num(row.stats.sd, f1)
       ),
@@ -164,35 +175,34 @@ export const COLS: Partial<Record<string, ColDef>> = {
   },
   opp: {
     key: "opp",
-    lab: "Next matchup",
+    lab: "Matchup",
     cat: "MATCHUP",
     left: true,
     asc: true,
-    tip: "Next week's opponent and its rank in fantasy points allowed to this position (1st = fewest allowed/Tough, 32nd = most/Easy). 25th+ Easy, 8th- Tough.",
+    tip: "The opponent, its rank in fantasy points allowed to this position (1st = fewest allowed/Tough, 32nd = most/Easy; 25th+ Easy, 8th- Tough) and the kickoff in Eastern time. A single-week range shows that week; otherwise the current week.",
     get: (row, ctx) => {
-      if (!ctx.model.isCurrent) return null;
-      const nextMatchup = matchup(
+      const week = matchupWeek(ctx);
+      if (week == null) return null;
+      const game = matchup(
         ctx.model,
         row.player.team,
         row.player.position,
-        ctx.model.currentWeek,
+        week,
       );
-      return nextMatchup ? nextMatchup.rank : -1;
+      return game ? game.rank : -1;
     },
     render: (row, ctx) => {
-      if (!ctx.model.isCurrent) return <Gap />; // prior season: no next game (spec §4.7)
-      const nextMatchup = matchup(
-        ctx.model,
-        row.player.team,
-        row.player.position,
-        ctx.model.currentWeek,
-      );
-      if (!nextMatchup) return <span className="dim">Bye</span>;
+      const week = matchupWeek(ctx);
+      if (week == null) return <Gap />; // a past season has no current week
       return (
-        <span className={undefined}>
-          <span className="dim">vs</span> {nextMatchup.opponent}{" "}
-          <MatchChip matchup={nextMatchup} />
-        </span>
+        <MatchupCell
+          matchup={matchup(
+            ctx.model,
+            row.player.team,
+            row.player.position,
+            week,
+          )}
+        />
       );
     },
   },

@@ -27,7 +27,15 @@ export interface Player {
   draftRound: number | null;
   draftPick: number | null;
   /** Latest injury report: "Q" | "O" | "IR" | null. */
-  injuryStatus: string | null;
+  /** Roster designation from players.csv, as published (RES, RSR, RSN, PUP, SUS, EXE). */
+  rosterStatus: string | null;
+  /** nflverse's roster-status dictionary description of rosterStatus. */
+  rosterStatusDescription: string | null;
+  /** players.csv's own description of the status, e.g. "R/Injured; DFR". */
+  rosterStatusDetail: string | null;
+  /** Game status on his team's latest weekly injury report, as published. */
+  gameStatus: string | null;
+  /** Practice participation on that report, as published. */
   practiceStatus: string | null;
 }
 

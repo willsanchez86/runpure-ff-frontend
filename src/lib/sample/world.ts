@@ -417,6 +417,7 @@ export function identity(): Identity {
       rosterStatusDetail: null,
       gameStatus: null,
       practiceStatus: null,
+      headshotUrl: null,
       role,
       recv,
       mob,

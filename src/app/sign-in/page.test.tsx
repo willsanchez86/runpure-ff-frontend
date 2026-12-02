@@ -19,9 +19,7 @@ test("sample mode offers the labelled stub sign-in and lands in the app", async 
   const button = await screen.findByRole("button", {
     name: "Continue (sample mode)",
   });
-  expect(
-    screen.getByText(/Invite only — accounts are created by the owner/),
-  ).toBeInTheDocument();
+  expect(screen.queryByText(/Invite only/)).toBeNull();
   await userEvent.click(button);
   expect(replace).toHaveBeenCalledWith("/players");
 });

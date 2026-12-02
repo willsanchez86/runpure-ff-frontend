@@ -12,6 +12,8 @@ import type { RangeConfig, SeasonModel } from "@/lib/scoring/types";
 import { useSettings } from "@/lib/settings/SettingsProvider";
 import { Avatar, hasStatus, MatchRank, PosTag } from "@/features/players/cells";
 import { useSeasonModel } from "@/features/players/usePlayersModel";
+import { StarButton } from "@/features/watchlist/StarButton";
+import { WatchListMessages } from "@/features/watchlist/WatchListMessages";
 import { GameLog } from "./GameLog";
 import { History, Overview, Splits, Trends } from "./sections";
 import styles from "./card.module.css";
@@ -131,6 +133,8 @@ export function PlayerCard({
       </div>
 
       <div className={styles.body}>
+        {/* the modal covers the screen's own messages */}
+        <WatchListMessages />
         <CardHeader
           model={model}
           playerId={active}
@@ -293,15 +297,11 @@ function CardHeader({
           </div>
         </div>
         <div className={styles.heroActs}>
-          <Tip
-            tip="Watchlist: arrives in a later phase"
+          <StarButton
+            playerId={player.id}
+            name={player.name}
             className={styles.iconbtn}
-            label="Watchlist (later phase)"
-            muted
-            align="end"
-          >
-            ★
-          </Tip>
+          />
           <Tip
             tip="Add to roster: needs a connected league (later phase)"
             className={`${styles.iconbtn} ${styles.addbtn}`}

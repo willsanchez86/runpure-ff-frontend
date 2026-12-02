@@ -231,4 +231,8 @@ export interface DataSource {
   signIn: () => Promise<Me>;
   seasonData: (season: number) => Promise<SeasonData>;
   freshness: () => Promise<Freshness>;
+  /** IDs on the account's watch list: gsis_id or DEF-<team> (ADR-0046). */
+  watchList: () => Promise<string[]>;
+  /** Adds or removes one entry; returns the IDs the API says now have that state. */
+  setWatched: (playerId: string, watched: boolean) => Promise<string[]>;
 }

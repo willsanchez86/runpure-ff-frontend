@@ -1,0 +1,25 @@
+query WatchList {
+  watchList {
+    playerId
+  }
+}
+
+mutation AddToWatchList($playerIds: [ID!]!) {
+  addToWatchList(playerIds: $playerIds) {
+    changed
+    unchanged
+  }
+}
+
+mutation RemoveFromWatchList($playerIds: [ID!]!) {
+  removeFromWatchList(playerIds: $playerIds) {
+    changed
+    unchanged
+  }
+}
+
+mutation ClearWatchList {
+  clearWatchList {
+    changed
+  }
+}

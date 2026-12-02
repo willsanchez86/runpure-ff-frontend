@@ -10,6 +10,7 @@ import type { SeasonModel } from "@/lib/scoring/types";
 import { colsKeyFor } from "@/lib/settings/model";
 import { useSettings } from "@/lib/settings/SettingsProvider";
 import { Tip } from "@/components/overlay/Tip";
+import { StarButton } from "@/features/watchlist/StarButton";
 import { PosTag, StatusTags } from "./cells";
 import { COLS, type ColCtx, type ColDef } from "./columns";
 import type { Row } from "./filtering";
@@ -271,14 +272,11 @@ function PlayerRow({
           >
             +
           </Tip>
-          <Tip
-            tip="Watchlist: arrives in a later phase"
-            className={`${styles.stub} ${styles.stubStar}`}
-            label="Watchlist (later phase)"
-            muted
-          >
-            ★
-          </Tip>
+          <StarButton
+            playerId={player.id}
+            name={player.name}
+            className={styles.star}
+          />
           <span className={styles.who}>
             <span className={styles.pname}>
               {player.name}

@@ -10,6 +10,11 @@ import { useSettings } from "@/lib/settings/SettingsProvider";
 import { ColumnsModal } from "@/features/columns-modal/ColumnsModal";
 import { CompareModal } from "@/features/compare/CompareModal";
 import { CARD_TAB_CAP, PlayerCard } from "@/features/player-card/PlayerCard";
+import { WatchListMessages } from "@/features/watchlist/WatchListMessages";
+import {
+  useWatchList,
+  WatchListProvider,
+} from "@/features/watchlist/WatchListProvider";
 import { ControlStrip } from "./ControlStrip";
 import { filterRows } from "./filtering";
 import { PlayersTable } from "./PlayersTable";
@@ -20,7 +25,16 @@ type Overlay = null | "card" | "compare" | "columns";
 
 /** The /players route body. */
 export function PlayersScreen() {
-  const { settings, update, clearFilters } = useSettings();
+  return (
+    <WatchListProvider>
+      <PlayersScreenBody />
+    </WatchListProvider>
+  );
+}
+
+function PlayersScreenBody() {
+  const { settings, update, clearFilters: clearSettingFilters } = useSettings();
+  const watchList = useWatchList();
   const searchParams = useSearchParams();
 
   // PE3: season is session state; the app always opens on the current season.
@@ -30,6 +44,7 @@ export function PlayersScreen() {
 
   // session UI state (never persisted; foundation §2.1)
   const [ticked, setTicked] = useState<string[]>([]);
+  const [watchedOnly, setWatchedOnly] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [cardStack, setCardStack] = useState<string[]>([]);
   const [cardActive, setCardActive] = useState<string | null>(null);
@@ -43,9 +58,22 @@ export function PlayersScreen() {
   }, [teamParam]);
 
   const filtered = useMemo(
-    () => (model ? filterRows(rows, settings, model) : []),
-    [rows, settings, model],
+    () =>
+      model
+        ? filterRows(
+            rows,
+            settings,
+            model,
+            watchedOnly ? watchList.watched : null,
+          )
+        : [],
+    [rows, settings, model, watchedOnly, watchList.watched],
   );
+
+  const clearFilters = () => {
+    setWatchedOnly(false);
+    clearSettingFilters();
+  };
 
   // badge counts modal filters only; position pills and range don't count
   const filterCount =
@@ -53,7 +81,8 @@ export function PlayersScreen() {
     (settings.injFilter !== "ALL" ? 1 : 0) +
     (settings.byeFilter !== "ALL" ? 1 : 0) +
     (settings.minGp > 0 ? 1 : 0) +
-    (settings.rookieOnly ? 1 : 0);
+    (settings.rookieOnly ? 1 : 0) +
+    (watchedOnly ? 1 : 0);
   const filtersActive = filterCount > 0 || settings.query.trim() !== "";
 
   const openCard = useCallback((id: string) => {
@@ -101,6 +130,12 @@ export function PlayersScreen() {
       return next;
     });
   }, []);
+
+  // watched players the season's list doesn't hold, so none disappears silently
+  const missing =
+    model && watchedOnly
+      ? [...watchList.watched].filter((id) => !model.playerById.has(id)).length
+      : 0;
 
   // error state: say what failed and offer retry — never a fake-empty table
   if (error) {
@@ -164,9 +199,14 @@ export function PlayersScreen() {
         }}
       />
 
+      {/* an open card shows the messages itself */}
+      {overlay !== "card" && <WatchListMessages />}
+
       <div className={styles.resultline}>
         <span className={styles.count} aria-live="polite">
           {filtered.length} player{filtered.length === 1 ? "" : "s"} match
+          {missing > 0 &&
+            ` · ${String(missing)} watched ${missing === 1 ? "player isn't" : "players aren't"} in the ${String(season)} list`}
         </span>
         {filtersActive && (
           <button
@@ -183,8 +223,17 @@ export function PlayersScreen() {
       {filtered.length === 0 ? (
         <div className={styles.card}>
           <div className={styles.inlineEmpty}>
-            <b>0 players match</b>
-            Filters or search exclude every player.
+            {watchedOnly && watchList.watched.size === 0 ? (
+              <>
+                <b>You haven&apos;t starred anyone yet</b>
+                Click the ☆ next to a player or team defense.
+              </>
+            ) : (
+              <>
+                <b>0 players match</b>
+                Filters or search exclude every player.
+              </>
+            )}
             <div style={{ marginTop: 10 }}>
               <button
                 type="button"
@@ -299,6 +348,8 @@ export function PlayersScreen() {
       {overlay === "columns" && (
         <ColumnsModal
           model={model}
+          watchedOnly={watchedOnly}
+          onWatchedOnly={setWatchedOnly}
           onClose={() => {
             setOverlay(null);
           }}

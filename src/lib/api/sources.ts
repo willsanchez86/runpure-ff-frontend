@@ -15,6 +15,9 @@ function withoutIdp(data: SeasonData): SeasonData {
   };
 }
 
+/** Sample mode's watch list: in memory only, gone on reload. */
+const sampleWatchList = new Set<string>();
+
 /** Sample mode: deterministic generated data, no network, instant "me".
  * Freshness reports "the most recent 06:00 ET daily run" relative to the real
  * clock so the note reads sensibly and the stale state stays reachable. */
@@ -34,6 +37,12 @@ export const sampleSource: DataSource = {
       statsLoadedAt: iso,
       gamesLoadedAt: iso,
     });
+  },
+  watchList: () => Promise.resolve([...sampleWatchList]),
+  setWatched: (playerId, watched) => {
+    if (watched) sampleWatchList.add(playerId);
+    else sampleWatchList.delete(playerId);
+    return Promise.resolve([playerId]);
   },
 };
 

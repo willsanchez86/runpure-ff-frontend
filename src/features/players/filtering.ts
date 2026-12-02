@@ -28,14 +28,17 @@ export function matchesPosition(pos: PosFilter, player: Player): boolean {
   }
 }
 
-/** Applies every list filter (they combine; PRD must-have). */
+/** Applies every list filter (they combine; PRD must-have). `watchedOnly` is the
+ * set of watched IDs to keep, or null when that filter is off (session state). */
 export function filterRows(
   rows: Row[],
   settings: Settings,
   model: SeasonModel,
+  watchedOnly: ReadonlySet<string> | null = null,
 ): Row[] {
   const query = fold(settings.query.trim());
   return rows.filter(({ player, stats }) => {
+    if (watchedOnly && !watchedOnly.has(player.id)) return false;
     if (!matchesPosition(settings.posFilter, player)) return false;
     if (settings.teamFilter !== "ALL" && player.team !== settings.teamFilter)
       return false;

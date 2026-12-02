@@ -227,6 +227,8 @@ export interface SeasonData {
  * apiSource speaks GraphQL at cut-over; sampleSource is the prototype port. */
 export interface DataSource {
   me: () => Promise<Me | null>;
+  /** Records the current sign-in; creates the account on the first one (ADR-0040). */
+  signIn: () => Promise<Me>;
   seasonData: (season: number) => Promise<SeasonData>;
   freshness: () => Promise<Freshness>;
 }

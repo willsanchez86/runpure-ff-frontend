@@ -20,6 +20,7 @@ function withoutIdp(data: SeasonData): SeasonData {
  * clock so the note reads sensibly and the stale state stays reachable. */
 export const sampleSource: DataSource = {
   me: () => Promise.resolve({ id: "sample", isOperator: false }),
+  signIn: () => Promise.resolve({ id: "sample", isOperator: false }),
   seasonData: (season: number) =>
     Promise.resolve(withoutIdp(buildSeason(season))),
   freshness: () => {

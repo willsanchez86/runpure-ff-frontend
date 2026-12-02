@@ -2,6 +2,7 @@
  * errors-inside-HTTP-200 unwrapping. */
 import { afterEach, expect, test, vi } from "vitest";
 import { MeDocument } from "../../../generated/graphql";
+import { onAuthEvent } from "./authEvents";
 import { gqlRequest, GqlError } from "./gql";
 
 const okJson = (body: unknown) =>
@@ -47,4 +48,28 @@ test("an HTTP error status fails with the status in the message", async () => {
     vi.fn(() => Promise.resolve(new Response("nope", { status: 429 }))),
   );
   await expect(gqlRequest(MeDocument, undefined)).rejects.toThrow("429");
+});
+
+test.each([
+  [401, {}, "unauthorized"],
+  [
+    403,
+    { errors: [{ message: "x", extensions: { code: "ACCOUNT_REQUIRED" } }] },
+    "accountRequired",
+  ],
+])("HTTP %i tells the auth provider", async (status, body, event) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify(body), { status })),
+    ),
+  );
+  const heard = vi.fn();
+  const stop = onAuthEvent(heard);
+  const error = await gqlRequest(MeDocument, undefined).catch(
+    (err: unknown) => err,
+  );
+  stop();
+  expect(error).toMatchObject({ status });
+  expect(heard).toHaveBeenCalledExactlyOnceWith(event);
 });

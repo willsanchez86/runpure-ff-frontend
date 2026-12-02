@@ -1,0 +1,6 @@
+mutation SignIn {
+  signIn {
+    id
+    isOperator
+  }
+}

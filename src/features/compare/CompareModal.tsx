@@ -206,7 +206,12 @@ export function CompareModal({
               {players.map((player) => (
                 <th key={player.id}>
                   <span className={styles.cmpchip}>
-                    <Avatar name={player.name} id={player.id} size={30} />
+                    <Avatar
+                      name={player.name}
+                      id={player.id}
+                      size={30}
+                      headshotUrl={player.headshotUrl}
+                    />
                     <span className={styles.ci}>
                       <button
                         type="button"

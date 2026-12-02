@@ -232,39 +232,8 @@ export function MatchupCell({ matchup }: { matchup: MatchupGame | null }) {
   );
 }
 
-/** Initials avatar disc (prototype look; no external images in Phase 1). */
-export function Avatar({
-  name,
-  id,
-  size = 28,
-}: {
-  name: string;
-  id: string;
-  size?: number;
-}) {
-  // deterministic hue per player id, so avatars are stable
-  const hue = (Number(id) * 47) % 360;
-  const initials = name
-    .split(/\s+/)
-    .map((part) => part.charAt(0))
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-  return (
-    <span
-      className={styles.av}
-      aria-hidden
-      style={{
-        width: size,
-        height: size,
-        fontSize: size * 0.39,
-        background: `linear-gradient(140deg, hsl(${String(hue)} 45% 62%), hsl(${String(hue)} 40% 44%))`,
-      }}
-    >
-      {initials}
-    </span>
-  );
-}
+/** The player avatar lives in its own client module (photo + initials fallback, F04). */
+export { Avatar } from "./Avatar";
 
 /** A player's status fields (contract Player). */
 type StatusFields = Pick<

@@ -274,7 +274,12 @@ function CardHeader({
   return (
     <>
       <div className={styles.hero}>
-        <Avatar name={player.name} id={player.id} size={72} />
+        <Avatar
+          name={player.name}
+          id={player.id}
+          size={72}
+          headshotUrl={player.headshotUrl}
+        />
         <div className={styles.heroName}>
           <h2>{player.name}</h2>
           <div className={styles.heroSub}>

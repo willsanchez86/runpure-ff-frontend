@@ -37,6 +37,8 @@ export interface Player {
   gameStatus: string | null;
   /** Practice participation on that report, as published. */
   practiceStatus: string | null;
+  /** nflverse headshot URL, https only; null when absent and for DEF (F04). */
+  headshotUrl: string | null;
 }
 
 /** One NFL team with venue and the season's bye (player spec §9.1). */

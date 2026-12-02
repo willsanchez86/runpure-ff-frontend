@@ -168,6 +168,7 @@ async function fetchSeason(season: number): Promise<SeasonData> {
     rosterStatusDetail: row.rosterStatusDetail ?? null,
     gameStatus: row.gameStatus ?? null,
     practiceStatus: row.practiceStatus ?? null,
+    headshotUrl: row.headshotUrl ?? null,
   }));
   const positionOf = new Map(
     players.map((player) => [player.id, player.position]),

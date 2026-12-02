@@ -24,3 +24,17 @@ test.each([
   await asked;
   expect(queryFn).toHaveBeenCalledTimes(calls);
 });
+
+test("a timeout isn't asked again", async () => {
+  vi.useFakeTimers();
+  const queryFn = vi.fn(() =>
+    Promise.reject(new DOMException("too slow", "TimeoutError")),
+  );
+  const retry = queryClient.getDefaultOptions().queries?.retry;
+  const asked = queryClient
+    .query({ queryKey: ["test", "timeout"], queryFn, retry })
+    .catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(10_000);
+  await asked;
+  expect(queryFn).toHaveBeenCalledOnce();
+});

@@ -91,3 +91,16 @@ test("focus moves to the problem's heading", () => {
     screen.getByRole("heading", { name: "Couldn't check your account" }),
   ).toHaveFocus();
 });
+
+test("while signIn is being sent, a slow account check shows progress too", () => {
+  fake.me.isLoading = true;
+  fake.auth.recording = true;
+  show();
+  expect(screen.getByRole("status")).toHaveTextContent("Signing in…");
+});
+
+test("a normal account check shows nothing until it answers", () => {
+  fake.me.isLoading = true;
+  const { container } = show();
+  expect(container).toBeEmptyDOMElement();
+});

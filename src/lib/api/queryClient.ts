@@ -4,8 +4,10 @@
 import { QueryClient } from "@tanstack/react-query";
 import { GqlError } from "./gql";
 
-/** One retry, except when the API refused the request (4xx). */
+/** One retry, except when the API refused the request (4xx) or took too long:
+ * a second full wait would only keep the person waiting. */
 function retryOnce(failureCount: number, error: Error): boolean {
+  if (error.name === "TimeoutError") return false;
   const status = error instanceof GqlError ? error.status : null;
   const refused = status !== null && status >= 400 && status < 500;
   return !refused && failureCount < 1;

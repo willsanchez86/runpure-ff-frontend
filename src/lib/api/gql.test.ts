@@ -2,7 +2,7 @@
  * errors-inside-HTTP-200 unwrapping. */
 import { afterEach, expect, test, vi } from "vitest";
 import { MeDocument, SignInDocument } from "../../../generated/graphql";
-import { onAuthEvent } from "./authEvents";
+import { authSession, onAuthEvent, startAuthSession } from "./authEvents";
 import { gqlRequest, GqlError } from "./gql";
 
 const okJson = (body: unknown) =>
@@ -71,7 +71,10 @@ test.each([
   );
   stop();
   expect(error).toMatchObject({ status });
-  expect(heard).toHaveBeenCalledExactlyOnceWith({ kind: event, userId: null });
+  expect(heard).toHaveBeenCalledExactlyOnceWith({
+    kind: event,
+    session: authSession(),
+  });
 });
 
 test("a 500 keeps its status and code and reports no refusal", async () => {
@@ -92,4 +95,33 @@ test("a 500 keeps its status and code and reports no refusal", async () => {
   });
   stop();
   expect(heard).not.toHaveBeenCalled();
+});
+
+test("a late refusal names the sign-in it was sent for, not the current one", async () => {
+  const sentIn = authSession();
+  let answer: (response: Response) => void = () => {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    ),
+  );
+  const heard = vi.fn();
+  const stop = onAuthEvent(heard);
+  const request = gqlRequest(MeDocument, undefined).catch(() => undefined);
+  await vi.waitFor(() => {
+    expect(fetch).toHaveBeenCalled();
+  });
+  // the person signs out and back in before the answer arrives
+  startAuthSession();
+  answer(new Response("{}", { status: 401 }));
+  await request;
+  stop();
+  expect(heard).toHaveBeenCalledExactlyOnceWith({
+    kind: "unauthorized",
+    session: sentIn,
+  });
 });

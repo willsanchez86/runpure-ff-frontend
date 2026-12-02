@@ -19,8 +19,6 @@ export function AccountGate({ children }: { children: ReactNode }) {
   const [wasNoAccount, setWasNoAccount] = useState(false);
 
   if (me.data) return <>{children}</>;
-  // no flash of content while the account check runs
-  if (me.isLoading && !busy) return null;
   // signIn is still being sent: wait for it before saying anything is wrong
   if (recording) {
     return (
@@ -31,6 +29,9 @@ export function AccountGate({ children }: { children: ReactNode }) {
       </div>
     );
   }
+
+  // no flash of content while the account check runs
+  if (me.isLoading && !busy) return null;
 
   const isNoAccount =
     me.error instanceof GqlError && me.error.code === "ACCOUNT_REQUIRED";

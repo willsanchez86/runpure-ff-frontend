@@ -1,8 +1,9 @@
 /** Session behavior (accounts spec §5), with Firebase and the API faked. */
+import { QueryObserver } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode, useEffect } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
-import { emitAuthEvent } from "@/lib/api/authEvents";
+import { authSession, emitAuthEvent } from "@/lib/api/authEvents";
 import { GqlError } from "@/lib/api/gql";
 import { queryClient } from "@/lib/api/queryClient";
 import { AuthProvider, useAuth } from "./AuthProvider";
@@ -20,7 +21,7 @@ vi.mock("./firebase", () => ({
   getFirebaseAuth: () => Promise.resolve({}),
 }));
 vi.mock("@firebase/auth", () => ({
-  onAuthStateChanged: (_auth: unknown, listener: (user: unknown) => void) => {
+  onIdTokenChanged: (_auth: unknown, listener: (user: unknown) => void) => {
     fake.listener = listener;
     return () => {};
   },
@@ -135,7 +136,7 @@ test("a refused token signs out and clears data", async () => {
   await start(person("a"));
   queryClient.setQueryData(["private"], "a's data");
   act(() => {
-    emitAuthEvent({ kind: "unauthorized", userId: "a" });
+    emitAuthEvent({ kind: "unauthorized", session: authSession() });
   });
   await waitFor(() => {
     expect(fake.signOut).toHaveBeenCalledOnce();
@@ -145,11 +146,11 @@ test("a refused token signs out and clears data", async () => {
 
 test("a late refusal of an earlier user's request changes nothing", async () => {
   await start(person("a"));
+  const session = authSession();
   await change(person("b"));
   queryClient.setQueryData(["private"], "b's data");
   act(() => {
-    emitAuthEvent({ kind: "unauthorized", userId: "a" });
-    emitAuthEvent({ kind: "unauthorized", userId: null });
+    emitAuthEvent({ kind: "unauthorized", session });
   });
   await act(() => Promise.resolve());
   expect(fake.signOut).not.toHaveBeenCalled();
@@ -162,7 +163,7 @@ test("a missing account makes the app ask for the account again", async () => {
     expect(queryClient.getQueryData(["me"])).toBeDefined();
   });
   act(() => {
-    emitAuthEvent({ kind: "accountRequired", userId: "a" });
+    emitAuthEvent({ kind: "accountRequired", session: authSession() });
   });
   expect(queryClient.getQueryData(["me"])).toBeUndefined();
 });
@@ -305,14 +306,86 @@ test("after the retries fail, an earlier account check is asked again", async ()
     .query({
       queryKey: ["me"],
       queryFn: () => Promise.reject(new Error("down")),
+      retry: false,
     })
     .catch(() => undefined);
   expect(queryClient.getQueryState(["me"])?.status).toBe("error");
+  // a mounted screen would supply this
+  const me = { id: "a", isOperator: false };
+  const askedAgain = vi.fn(() => Promise.resolve(me));
+  const observer = new QueryObserver(queryClient, {
+    queryKey: ["me"],
+    queryFn: askedAgain,
+    retryOnMount: false,
+  });
+  const stopObserving = observer.subscribe(() => {});
   await act(async () => {
     fail(new Error("down"));
     await Promise.resolve();
   });
   await waitFor(() => {
-    expect(queryClient.getQueryState(["me"])?.status).toBe("pending");
+    expect(askedAgain).toHaveBeenCalledOnce();
   });
+  expect(queryClient.getQueryData(["me"])).toEqual(me);
+  stopObserving();
+});
+
+test("the same person back again isn't signed out by an old request's refusal", async () => {
+  await start(person("a", "t1"));
+  const session = authSession();
+  await change(null);
+  await change(person("a", "t2"));
+  await screen.findByText("signedIn");
+  act(() => {
+    emitAuthEvent({ kind: "unauthorized", session });
+  });
+  await act(() => Promise.resolve());
+  expect(fake.signOut).not.toHaveBeenCalled();
+  expect(screen.getByText("signedIn")).toBeInTheDocument();
+});
+
+test("a token refresh is the same sign-in: nothing is sent, and a 401 still counts", async () => {
+  const user = person("a");
+  await start(user);
+  await screen.findByText("signedIn");
+  const session = authSession();
+  await change(user);
+  expect(authSession()).toBe(session);
+  expect(fake.record).toHaveBeenCalledOnce();
+  act(() => {
+    emitAuthEvent({ kind: "unauthorized", session });
+  });
+  await waitFor(() => {
+    expect(fake.signOut).toHaveBeenCalledOnce();
+  });
+});
+
+test("a 401 during sign-in ends signed out even if Firebase's sign-out fails", async () => {
+  await start(null);
+  fake.signOut.mockRejectedValue(new Error("storage"));
+  fake.record.mockRejectedValue(new GqlError("SignIn", "x", 401));
+  await change(person("a"));
+  await screen.findByText("signedOut");
+  expect(seen).not.toContain("signedIn");
+});
+
+test("the Sign out button ends signed out even if Firebase's sign-out fails", async () => {
+  await start(person("a"));
+  await screen.findByText("signedIn");
+  fake.signOut.mockRejectedValue(new Error("storage"));
+  await act(() => auth.signOutUser());
+  expect(screen.getByText("signedOut")).toBeInTheDocument();
+  expect(queryClient.getQueryData(["me"])).toBeUndefined();
+});
+
+test("after a failed sign-out, a token refresh stays out and signing in again works", async () => {
+  const left = person("a", "t1");
+  await start(left);
+  await screen.findByText("signedIn");
+  fake.signOut.mockRejectedValue(new Error("storage"));
+  await act(() => auth.signOutUser());
+  await change(left);
+  expect(screen.getByText("signedOut")).toBeInTheDocument();
+  await change(person("a", "t2"));
+  await screen.findByText("signedIn");
 });

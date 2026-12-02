@@ -4,7 +4,7 @@
 import type { TypedDocumentNode } from "@graphql-typed-document-node/core";
 import type { User } from "@firebase/auth";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/auth/firebase";
-import { emitAuthEvent } from "./authEvents";
+import { authSession, emitAuthEvent } from "./authEvents";
 
 /** A GraphQL error entry as the endpoint reports it. */
 interface GraphQLErrorShape {
@@ -96,6 +96,8 @@ export async function gqlRequest<TData, TVariables>(
   if (!url) throw new GqlError(op, "NEXT_PUBLIC_API_URL is not set.");
 
   const user = await firebaseUser();
+  // read together with the user: the token below belongs to this sign-in
+  const session = authSession();
   const token = user ? await user.getIdToken() : null;
   const res = await fetch(url, {
     method: "POST",
@@ -114,10 +116,9 @@ export async function gqlRequest<TData, TVariables>(
 
   if (!res.ok) {
     const code = await errorCode(res);
-    const userId = user?.uid ?? null;
-    if (res.status === 401) emitAuthEvent({ kind: "unauthorized", userId });
+    if (res.status === 401) emitAuthEvent({ kind: "unauthorized", session });
     if (res.status === 403 && code === "ACCOUNT_REQUIRED") {
-      emitAuthEvent({ kind: "accountRequired", userId });
+      emitAuthEvent({ kind: "accountRequired", session });
     }
     throw new GqlError(
       op,

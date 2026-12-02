@@ -14,7 +14,11 @@ import {
   type ReactNode,
 } from "react";
 import type { User } from "@firebase/auth";
-import { onAuthEvent } from "@/lib/api/authEvents";
+import {
+  authSession,
+  onAuthEvent,
+  startAuthSession,
+} from "@/lib/api/authEvents";
 import { GqlError } from "@/lib/api/gql";
 import { clearSessionCache, queryClient } from "@/lib/api/queryClient";
 import { isPopupBlocked } from "./authErrors";
@@ -25,6 +29,8 @@ import { isConfirmed, saveConfirmed } from "./signInRecord";
 
 /** The signed-in account as the shell displays it. */
 export interface AuthUser {
+  /** Firebase uid; "sample" in sample mode. */
+  id: string;
   name: string;
   email: string;
 }
@@ -47,13 +53,18 @@ interface AuthContextValue extends Session {
   signInWithGoogle: () => Promise<void>;
   /** Sends signIn again (the "Try again" button). */
   retrySignIn: () => Promise<void>;
+  /** Always ends signed out, and never rejects. */
   signOutUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 const STUB_KEY = "ffw-stub-session";
-const STUB_USER: AuthUser = { name: "Sample Owner", email: "sample@local" };
+const STUB_USER: AuthUser = {
+  id: "sample",
+  name: "Sample Owner",
+  email: "sample@local",
+};
 const LOADING: Session = { status: "loading", user: null, recording: false };
 const SIGNED_OUT: Session = {
   status: "signedOut",
@@ -67,11 +78,12 @@ const STUB_SESSION: Session = {
 };
 
 const displayOf = (user: User): AuthUser => ({
+  id: user.uid,
   name: user.displayName ?? user.email ?? "Account",
   email: user.email ?? "",
 });
 
-/** True when the API refused the token: signing out is already under way. */
+/** True when the API refused the token. */
 const isTokenRefused = (error: unknown): boolean =>
   error instanceof GqlError && error.status === 401;
 
@@ -96,67 +108,92 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [redirectError, setRedirectError] = useState<unknown>(null);
   const current = useRef<User | null>(null);
 
-  const onUser = useCallback(async (user: User | null, first: boolean) => {
-    // a different user, or none: the last one's data must not stay (ADR-0001)
-    if (current.current && current.current.uid !== user?.uid) {
-      clearSessionCache();
-      // and the last one's screens must not stay up either
-      setSession(LOADING);
-    }
-    current.current = user;
-    if (!user) {
-      setSession(SIGNED_OUT);
-      return;
-    }
-    const display = displayOf(user);
-    // the object, not the uid: the same person may sign out and in again
-    const isCurrent = () => current.current === user;
-    let confirmed: boolean;
-    try {
-      const { authTime } = await user.getIdTokenResult();
-      confirmed = isConfirmed({ uid: user.uid, authTime });
-    } catch {
-      // No token, for example offline: AccountGate shows what went wrong.
-      if (isCurrent())
-        setSession({ status: "signedIn", user: display, recording: false });
-      return;
-    }
-    if (!isCurrent()) return;
-    // a reload opens the app at once; only a fresh sign-in waits for the backend
-    setSession({
-      status: confirmed || first ? "signedIn" : "registering",
-      user: display,
-      recording: !confirmed,
-    });
-    if (confirmed) return;
-    try {
-      await register(user, isCurrent);
-    } catch (error) {
-      // opening the app now would flash it before the sign-in screen
-      if (isTokenRefused(error)) return;
-      // AccountGate asks for `me` and shows what went wrong. An answer from
-      // before the retries is out of date (spec §2), so it is asked again.
-      if (isCurrent() && queryClient.getQueryState(["me"])?.status === "error")
-        void queryClient.resetQueries({ queryKey: ["me"] });
-    }
-    if (isCurrent())
-      setSession({ status: "signedIn", user: display, recording: false });
-  }, []);
+  // set when Firebase couldn't sign this user out: the app already did
+  const abandoned = useRef<User | null>(null);
 
   const signOutUser = useCallback(async () => {
+    const leaving = current.current;
     // A second account in this browser must never see this one's data
     // (ADR-0001; foundation spec §6.3).
     clearSessionCache();
     forgetEmail();
     if (!isFirebaseConfigured) {
+      startAuthSession();
       sessionStorage.removeItem(STUB_KEY);
       setSession(SIGNED_OUT);
       return;
     }
-    const auth = await getFirebaseAuth();
-    const { signOut } = await import("@firebase/auth");
-    await signOut(auth);
+    try {
+      const auth = await getFirebaseAuth();
+      const { signOut } = await import("@firebase/auth");
+      await signOut(auth);
+    } catch {
+      // Firebase won't report this sign-out, so end the session here
+      if (current.current !== leaving) return;
+      abandoned.current = leaving;
+      current.current = null;
+      startAuthSession();
+      clearSessionCache();
+      setSession(SIGNED_OUT);
+    }
   }, []);
+
+  const onUser = useCallback(
+    async (user: User | null, first: boolean) => {
+      startAuthSession();
+      // a different user, or none: the last one's data must not stay (ADR-0001)
+      if (current.current && current.current.uid !== user?.uid) {
+        clearSessionCache();
+        // and the last one's screens must not stay up either
+        setSession(LOADING);
+      }
+      current.current = user;
+      if (!user) {
+        setSession(SIGNED_OUT);
+        return;
+      }
+      const display = displayOf(user);
+      // the object, not the uid: the same person may sign out and in again
+      const isCurrent = () => current.current === user;
+      let confirmed: boolean;
+      try {
+        const { authTime } = await user.getIdTokenResult();
+        confirmed = isConfirmed({ uid: user.uid, authTime });
+      } catch {
+        // No token, for example offline: AccountGate shows what went wrong.
+        if (isCurrent())
+          setSession({ status: "signedIn", user: display, recording: false });
+        return;
+      }
+      if (!isCurrent()) return;
+      // a reload opens the app at once; only a fresh sign-in waits for the backend
+      setSession({
+        status: confirmed || first ? "signedIn" : "registering",
+        user: display,
+        recording: !confirmed,
+      });
+      if (confirmed) return;
+      try {
+        await register(user, isCurrent);
+      } catch (error) {
+        // opening the app now would flash it before the sign-in screen
+        if (isTokenRefused(error)) {
+          if (isCurrent()) await signOutUser();
+          return;
+        }
+        // AccountGate asks for `me` and shows what went wrong. An answer from
+        // before the retries is out of date (spec §2), so it is asked again.
+        if (
+          isCurrent() &&
+          queryClient.getQueryState(["me"])?.status === "error"
+        )
+          await queryClient.refetchQueries({ queryKey: ["me"] });
+      }
+      if (isCurrent())
+        setSession({ status: "signedIn", user: display, recording: false });
+    },
+    [signOutUser],
+  );
 
   useEffect(() => {
     // Subscription-style resolution: state updates happen in async callbacks,
@@ -174,11 +211,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       const auth = await getFirebaseAuth();
-      const { getRedirectResult, onAuthStateChanged } =
+      const { getRedirectResult, onIdTokenChanged } =
         await import("@firebase/auth");
       if (flags.cancelled) return;
       let first = true;
-      unsubscribe = onAuthStateChanged(auth, (user) => {
+      // onAuthStateChanged stays silent when the same person signs in again
+      // after a sign-out that failed; this one reports every sign-in
+      unsubscribe = onIdTokenChanged(auth, (user) => {
+        // a refreshed token brings the same user object: nothing has changed
+        if (!first && user === current.current) return;
+        if (user !== null && user === abandoned.current) return;
         void onUser(user, first);
         first = false;
       });
@@ -198,10 +240,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       onAuthEvent((event) => {
-        // a late answer to someone who has since signed out changes nothing
-        const userId = current.current?.uid ?? null;
-        if (isFirebaseConfigured && userId === null) return;
-        if (event.userId !== userId) return;
+        // a late answer to an earlier sign-in changes nothing
+        if (event.session !== authSession()) return;
+        if (isFirebaseConfigured && current.current === null) return;
         // the API refused the token: sign out, which leads to /sign-in
         if (event.kind === "unauthorized") {
           void signOutUser();
@@ -216,6 +257,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithGoogle = useCallback(async () => {
     if (!isFirebaseConfigured) {
+      startAuthSession();
       sessionStorage.setItem(STUB_KEY, "1");
       setSession(STUB_SESSION);
       return;

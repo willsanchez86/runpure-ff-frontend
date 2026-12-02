@@ -17,6 +17,7 @@ import {
   GamesDocument,
   MeDocument,
   PlayersDocument,
+  SignInDocument,
   StatLinesDocument,
   TeamsDocument,
   type StatLinesQuery,
@@ -246,6 +247,12 @@ export const liveApiSource: DataSource = {
   me: async () => {
     const data = await gqlRequest(MeDocument, undefined);
     return (data.me as Me | null | undefined) ?? null;
+  },
+  signIn: async () => {
+    const data = await gqlRequest(SignInDocument, undefined, {
+      timeoutMs: 10_000,
+    });
+    return data.signIn as Me;
   },
   seasonData: fetchSeason,
   freshness: async (): Promise<Freshness> => {

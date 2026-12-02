@@ -2,6 +2,14 @@
  * Phase 1 data changes once a day, so nothing revalidates in the background:
  * staleness is reported by the API's dataFreshness field, never cache age. */
 import { QueryClient } from "@tanstack/react-query";
+import { GqlError } from "./gql";
+
+/** One retry, except when the API refused the request (4xx). */
+function retryOnce(failureCount: number, error: Error): boolean {
+  const status = error instanceof GqlError ? error.status : null;
+  const refused = status !== null && status >= 400 && status < 500;
+  return !refused && failureCount < 1;
+}
 
 /** Shared client; mounted once by QueryProvider, cleared on sign-out. */
 export const queryClient = new QueryClient({
@@ -9,7 +17,7 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: Infinity,
       refetchOnWindowFocus: false,
-      retry: 1,
+      retry: retryOnce,
     },
   },
 });

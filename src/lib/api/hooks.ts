@@ -7,9 +7,15 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { Freshness, Me, SeasonData } from "./contract";
 import { dataSource } from "./sources";
 
-/** The signed-in app account; null = signed into Firebase but no account row. */
+/** The signed-in app account. Without one the API refuses the request with
+ * ACCOUNT_REQUIRED (accounts spec §4.2). Tried even when the browser says it is
+ * offline, so "Try again" always gets an answer. */
 export function useMe(): UseQueryResult<Me | null> {
-  return useQuery({ queryKey: ["me"], queryFn: () => dataSource.me() });
+  return useQuery({
+    queryKey: ["me"],
+    queryFn: () => dataSource.me(),
+    networkMode: "always",
+  });
 }
 
 /** One season's players, teams, stat lines and games (player spec §9.3:

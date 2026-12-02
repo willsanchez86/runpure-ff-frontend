@@ -2,11 +2,14 @@
  * fetch + Firebase ID token + persisted-operation hash + errors-in-200 unwrap.
  * Caching belongs to TanStack Query; this module only performs one request. */
 import type { TypedDocumentNode } from "@graphql-typed-document-node/core";
+import type { User } from "@firebase/auth";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/auth/firebase";
+import { emitAuthEvent } from "./authEvents";
 
 /** A GraphQL error entry as the endpoint reports it. */
 interface GraphQLErrorShape {
   message: string;
+  extensions?: { code?: string };
 }
 
 /** Thrown when the endpoint reports errors — including inside an HTTP 200
@@ -14,10 +17,21 @@ interface GraphQLErrorShape {
 export class GqlError extends Error {
   /** Operation name, for logging (system design §4). */
   readonly operation: string;
-  constructor(operation: string, message: string) {
+  /** HTTP status; null when no response arrived. */
+  readonly status: number | null;
+  /** The API's error code, when it sent one. */
+  readonly code: string | null;
+  constructor(
+    operation: string,
+    message: string,
+    status: number | null = null,
+    code: string | null = null,
+  ) {
     super(message);
     this.name = "GqlError";
     this.operation = operation;
+    this.status = status;
+    this.code = code;
   }
 }
 
@@ -46,21 +60,33 @@ function operationName(document: unknown): string {
   return doc.definitions?.[0]?.name?.value ?? "unknown";
 }
 
-async function idToken(): Promise<string | null> {
+/** The first error code in a failed response; null when there is none. */
+async function errorCode(res: Response): Promise<string | null> {
+  try {
+    const body = (await res.json()) as { errors?: GraphQLErrorShape[] };
+    return body.errors?.[0]?.extensions?.code ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The Firebase user this request is sent for; null in sample mode or signed out. */
+async function firebaseUser(): Promise<User | null> {
   if (!isFirebaseConfigured) return null;
   const auth = await getFirebaseAuth();
-  const user = auth.currentUser;
-  return user ? user.getIdToken() : null;
+  return auth.currentUser;
 }
 
 /**
  * Executes one persisted GraphQL operation and returns its typed data.
  * Sends the APQ extension (`extensions.persistedQuery.sha256Hash`, hex without
  * the manifest's "sha256:" prefix) — the format the backend's store expects.
+ * With `timeoutMs`, the request fails if it takes longer than that.
  */
 export async function gqlRequest<TData, TVariables>(
   document: TypedDocumentNode<TData, TVariables>,
   variables?: TVariables,
+  options: { timeoutMs?: number } = {},
 ): Promise<TData> {
   const op = operationName(document);
   // manifest keys carry a "sha256:" prefix; APQ wants bare hex
@@ -69,9 +95,13 @@ export async function gqlRequest<TData, TVariables>(
   const url = apiUrl();
   if (!url) throw new GqlError(op, "NEXT_PUBLIC_API_URL is not set.");
 
-  const token = await idToken();
+  const user = await firebaseUser();
+  const token = user ? await user.getIdToken() : null;
   const res = await fetch(url, {
     method: "POST",
+    ...(options.timeoutMs === undefined
+      ? {}
+      : { signal: AbortSignal.timeout(options.timeoutMs) }),
     headers: {
       "content-type": "application/json",
       ...(token ? { authorization: `Bearer ${token}` } : {}),
@@ -83,7 +113,18 @@ export async function gqlRequest<TData, TVariables>(
   });
 
   if (!res.ok) {
-    throw new GqlError(op, `API responded ${String(res.status)}.`);
+    const code = await errorCode(res);
+    const userId = user?.uid ?? null;
+    if (res.status === 401) emitAuthEvent({ kind: "unauthorized", userId });
+    if (res.status === 403 && code === "ACCOUNT_REQUIRED") {
+      emitAuthEvent({ kind: "accountRequired", userId });
+    }
+    throw new GqlError(
+      op,
+      `API responded ${String(res.status)}.`,
+      res.status,
+      code,
+    );
   }
   const envelope = (await res.json()) as {
     data?: TData;
@@ -92,7 +133,12 @@ export async function gqlRequest<TData, TVariables>(
   if (envelope.errors && envelope.errors.length > 0) {
     // GraphQL can fail inside an HTTP 200 — log by operation name (ADR-0017).
     console.error(`GraphQL errors in ${op}:`, envelope.errors);
-    throw new GqlError(op, envelope.errors[0]?.message ?? "Request failed.");
+    throw new GqlError(
+      op,
+      envelope.errors[0]?.message ?? "Request failed.",
+      res.status,
+      envelope.errors[0]?.extensions?.code ?? null,
+    );
   }
   if (envelope.data === undefined) {
     throw new GqlError(op, "Empty response.");

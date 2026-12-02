@@ -4,82 +4,41 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
-import { PanelHeading } from "@/components/PanelHeading";
+import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { Spinner } from "@/components/Spinner";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import {
-  INVALID_EMAIL,
-  linkProblem,
-  OFFLINE,
-  type LinkProblem,
-} from "@/lib/auth/authErrors";
-import {
-  finishLink,
-  isEmailAddress,
-  isLink,
-  savedEmail,
-} from "@/lib/auth/emailLink";
+import { linkProblem, type LinkProblem } from "@/lib/auth/authErrors";
+import { finishLink, isLink, savedEmail } from "@/lib/auth/emailLink";
 import { SignInFrame } from "../SignInFrame";
 import styles from "../page.module.css";
 
 type View = "working" | "ask" | "expired";
-/** Why the form is still showing; "invalidEmail" is found before anything is sent. */
-type FormProblem = Exclude<LinkProblem, "expired"> | "invalidEmail";
-
-const MESSAGES: Record<FormProblem, string> = {
-  wrongEmail: "That isn't the email this link was sent to.",
-  offline: OFFLINE,
-  invalidEmail: INVALID_EMAIL,
-};
 
 /** Opened from the emailed link; goes to the app once sign-in is done. */
 export default function EmailLinkPage() {
   const { status, configured } = useAuth();
   const router = useRouter();
   const [view, setView] = useState<View>("working");
-  const [problem, setProblem] = useState<FormProblem | null>(null);
+  const [problem, setProblem] = useState<LinkProblem | null>(null);
   const [email, setEmail] = useState("");
   const started = useRef(false);
-  const finishing = useRef(false);
-  const wasSignedIn = useRef(false);
-  const emailId = useId();
 
   useEffect(() => {
-    if (status === "registering" || status === "signedIn") {
-      wasSignedIn.current = true;
-    }
     if (status === "signedIn") router.replace("/players");
-    if (status !== "signedOut") return;
-    // signed in and refused (401), or sample mode: nothing left to finish here
-    if (wasSignedIn.current || !configured) router.replace("/sign-in");
+    if (status === "signedOut" && !configured) router.replace("/sign-in");
   }, [status, configured, router]);
 
   const finish = async (address: string) => {
-    // a link works a single time, so never finish it twice at once
-    if (finishing.current) return;
-    finishing.current = true;
     setView("working");
     setProblem(null);
     try {
       await finishLink(address, window.location.href);
     } catch (error) {
       const why = linkProblem(error);
-      setEmail(address);
+      setProblem(why);
       setView(why === "expired" ? "expired" : "ask");
-      setProblem(why === "expired" ? null : why);
+      setEmail(address);
     }
-    finishing.current = false;
-  };
-
-  const onSubmit = (event: SyntheticEvent) => {
-    event.preventDefault();
-    const address = email.trim();
-    if (!isEmailAddress(address)) {
-      setProblem("invalidEmail");
-      return;
-    }
-    void finish(address);
   };
 
   useEffect(() => {
@@ -87,24 +46,13 @@ export default function EmailLinkPage() {
     if (status !== "signedOut" || !configured || started.current) return;
     started.current = true;
     void (async () => {
+      if (!(await isLink(window.location.href))) {
+        setView("expired");
+        return;
+      }
       const address = savedEmail();
-      try {
-        if (!(await isLink(window.location.href))) {
-          setView("expired");
-          return;
-        }
-      } catch {
-        // Firebase's code couldn't be loaded, so the link isn't used up
-        setEmail(address ?? "");
-        setProblem("offline");
-        setView("ask");
-        return;
-      }
-      if (address === null) {
-        setView("ask");
-        return;
-      }
-      await finish(address);
+      if (address === null) setView("ask");
+      else await finish(address);
     })();
   }, [status, configured]);
 
@@ -113,7 +61,7 @@ export default function EmailLinkPage() {
   if (view === "expired") {
     return (
       <SignInFrame>
-        <PanelHeading text="Link not valid" />
+        <h1>Link not valid</h1>
         <p className={styles.lede}>
           This link has expired or was already used.
         </p>
@@ -136,16 +84,22 @@ export default function EmailLinkPage() {
 
   return (
     <SignInFrame>
-      <PanelHeading text="Confirm your email" />
+      <h1>Confirm your email</h1>
       <p className={styles.lede}>
         Enter the email address the link was sent to.
       </p>
-      <form noValidate onSubmit={onSubmit}>
-        <label className={styles.label} htmlFor={emailId}>
+      <form
+        noValidate
+        onSubmit={(event: SyntheticEvent) => {
+          event.preventDefault();
+          void finish(email.trim());
+        }}
+      >
+        <label className={styles.label} htmlFor="email">
           Email
         </label>
         <input
-          id={emailId}
+          id="email"
           className={styles.input}
           type="email"
           autoComplete="email"
@@ -160,7 +114,9 @@ export default function EmailLinkPage() {
       </form>
       {problem !== null && (
         <p className={styles.err} role="alert">
-          {MESSAGES[problem]}
+          {problem === "wrongEmail"
+            ? "That isn't the email this link was sent to."
+            : "Can't connect. Check your internet and try again."}
         </p>
       )}
     </SignInFrame>

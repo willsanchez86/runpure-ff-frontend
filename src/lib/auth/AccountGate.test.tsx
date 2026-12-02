@@ -1,5 +1,5 @@
 /** What shows when sign-in couldn't finish (accounts spec §6.4). */
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { GqlError } from "@/lib/api/gql";
@@ -53,54 +53,4 @@ test("while signIn is being sent, no problem is shown yet", () => {
   show();
   expect(screen.getByRole("status")).toHaveTextContent("Signing in…");
   expect(screen.queryByRole("alert")).toBeNull();
-});
-
-test("a failed Try again keeps the same message up and asks for the account", async () => {
-  fake.me.error = new GqlError("Me", "x", 403, "ACCOUNT_REQUIRED");
-  let fail: (error: Error) => void = () => {};
-  fake.auth.retrySignIn = () =>
-    new Promise((_resolve, reject) => {
-      fail = reject;
-    });
-  const { rerender } = show();
-  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-  const button = screen.getByRole("button", { name: "Trying again…" });
-  expect(button).toBeDisabled();
-  expect(button).toHaveAttribute("aria-busy", "true");
-  // asking again clears the last error until the answer arrives
-  fake.me = { ...fake.me, isLoading: true, error: null };
-  rerender(
-    <AccountGate>
-      <p>the app</p>
-    </AccountGate>,
-  );
-  expect(
-    screen.getByRole("heading", { name: "Your account isn't set up yet" }),
-  ).toBeInTheDocument();
-  const refetch = fake.me.refetch;
-  fail(new Error("down"));
-  await waitFor(() => {
-    expect(refetch).toHaveBeenCalledOnce();
-  });
-});
-
-test("focus moves to the problem's heading", () => {
-  fake.me.error = new TypeError("network");
-  show();
-  expect(
-    screen.getByRole("heading", { name: "Couldn't check your account" }),
-  ).toHaveFocus();
-});
-
-test("while signIn is being sent, a slow account check shows progress too", () => {
-  fake.me.isLoading = true;
-  fake.auth.recording = true;
-  show();
-  expect(screen.getByRole("status")).toHaveTextContent("Signing in…");
-});
-
-test("a normal account check shows nothing until it answers", () => {
-  fake.me.isLoading = true;
-  const { container } = show();
-  expect(container).toBeEmptyDOMElement();
 });

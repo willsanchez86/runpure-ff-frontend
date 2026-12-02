@@ -242,21 +242,15 @@ async function fetchSeason(season: number): Promise<SeasonData> {
   return data;
 }
 
-/** Account calls give up after this long, so the app can say the server can't
- * be reached (accounts spec §5.3, §6.4). */
-const ACCOUNT_TIMEOUT_MS = 10_000;
-
 /** The live source: GraphQL over the hand-written request layer (ADR-0019). */
 export const liveApiSource: DataSource = {
   me: async () => {
-    const data = await gqlRequest(MeDocument, undefined, {
-      timeoutMs: ACCOUNT_TIMEOUT_MS,
-    });
+    const data = await gqlRequest(MeDocument, undefined);
     return (data.me as Me | null | undefined) ?? null;
   },
   signIn: async () => {
     const data = await gqlRequest(SignInDocument, undefined, {
-      timeoutMs: ACCOUNT_TIMEOUT_MS,
+      timeoutMs: 10_000,
     });
     return data.signIn as Me;
   },

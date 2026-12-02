@@ -2,9 +2,8 @@
  * fetch + Firebase ID token + persisted-operation hash + errors-in-200 unwrap.
  * Caching belongs to TanStack Query; this module only performs one request. */
 import type { TypedDocumentNode } from "@graphql-typed-document-node/core";
-import type { User } from "@firebase/auth";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/auth/firebase";
-import { authSession, emitAuthEvent } from "./authEvents";
+import { emitAuthEvent } from "./authEvents";
 
 /** A GraphQL error entry as the endpoint reports it. */
 interface GraphQLErrorShape {
@@ -70,18 +69,17 @@ async function errorCode(res: Response): Promise<string | null> {
   }
 }
 
-/** The Firebase user this request is sent for; null in sample mode or signed out. */
-async function firebaseUser(): Promise<User | null> {
+async function idToken(): Promise<string | null> {
   if (!isFirebaseConfigured) return null;
   const auth = await getFirebaseAuth();
-  return auth.currentUser;
+  const user = auth.currentUser;
+  return user ? user.getIdToken() : null;
 }
 
 /**
  * Executes one persisted GraphQL operation and returns its typed data.
  * Sends the APQ extension (`extensions.persistedQuery.sha256Hash`, hex without
  * the manifest's "sha256:" prefix) — the format the backend's store expects.
- * With `timeoutMs`, the request fails if it takes longer than that.
  */
 export async function gqlRequest<TData, TVariables>(
   document: TypedDocumentNode<TData, TVariables>,
@@ -95,10 +93,7 @@ export async function gqlRequest<TData, TVariables>(
   const url = apiUrl();
   if (!url) throw new GqlError(op, "NEXT_PUBLIC_API_URL is not set.");
 
-  const user = await firebaseUser();
-  // read together with the user: the token below belongs to this sign-in
-  const session = authSession();
-  const token = user ? await user.getIdToken() : null;
+  const token = await idToken();
   const res = await fetch(url, {
     method: "POST",
     ...(options.timeoutMs === undefined
@@ -116,10 +111,8 @@ export async function gqlRequest<TData, TVariables>(
 
   if (!res.ok) {
     const code = await errorCode(res);
-    if (res.status === 401) emitAuthEvent({ kind: "unauthorized", session });
-    if (res.status === 403 && code === "ACCOUNT_REQUIRED") {
-      emitAuthEvent({ kind: "accountRequired", session });
-    }
+    if (res.status === 401) emitAuthEvent("unauthorized");
+    if (code === "ACCOUNT_REQUIRED") emitAuthEvent("accountRequired");
     throw new GqlError(
       op,
       `API responded ${String(res.status)}.`,

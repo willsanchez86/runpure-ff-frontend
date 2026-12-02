@@ -3,7 +3,6 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { PanelHeading } from "@/components/PanelHeading";
 import { Spinner } from "@/components/Spinner";
 import { GqlError } from "@/lib/api/gql";
 import { useMe } from "@/lib/api/hooks";
@@ -15,10 +14,10 @@ export function AccountGate({ children }: { children: ReactNode }) {
   const me = useMe();
   const { recording, retrySignIn, signOutUser } = useAuth();
   const [busy, setBusy] = useState(false);
-  // the last answer, kept on screen while "Try again" asks for a new one
-  const [wasNoAccount, setWasNoAccount] = useState(false);
 
   if (me.data) return <>{children}</>;
+  // no flash of content while the account check runs
+  if (me.isLoading && !busy) return null;
   // signIn is still being sent: wait for it before saying anything is wrong
   if (recording) {
     return (
@@ -30,15 +29,10 @@ export function AccountGate({ children }: { children: ReactNode }) {
     );
   }
 
-  // no flash of content while the account check runs
-  if (me.isLoading && !busy) return null;
-
-  const isNoAccount =
+  const noAccount =
     me.error instanceof GqlError && me.error.code === "ACCOUNT_REQUIRED";
-  const noAccount = busy ? wasNoAccount : isNoAccount;
 
   const tryAgain = async () => {
-    setWasNoAccount(isNoAccount);
     setBusy(true);
     try {
       await retrySignIn();
@@ -51,20 +45,15 @@ export function AccountGate({ children }: { children: ReactNode }) {
   return (
     <div className={styles.wrap}>
       <div className={styles.panel} role="alert">
-        <PanelHeading
-          text={
-            noAccount
-              ? "Your account isn't set up yet"
-              : "Couldn't check your account"
-          }
-        />
+        <h1>
+          {noAccount
+            ? "Your account isn't set up yet"
+            : "Couldn't check your account"}
+        </h1>
         <p>
           {noAccount
             ? "You're signed in, but we couldn't finish creating your account. No data is shown until it's done."
             : "The app can't reach the server."}
-        </p>
-        <p className="sr-only" role="status">
-          {busy && "Trying again…"}
         </p>
         <button
           type="button"

@@ -1,39 +1,29 @@
 /** Sign-in page with Firebase configured (accounts spec §6.1, §6.2). */
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, test, vi, type Mock } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import SignInPage from "./page";
 
-interface Fake {
-  google: Mock;
-  send: Mock;
-  status: string;
-  redirectError: unknown;
-}
-const fake = vi.hoisted((): Fake => ({
+const fake = vi.hoisted(() => ({
   google: vi.fn(),
   send: vi.fn(),
   status: "signedOut",
-  redirectError: null,
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("@/lib/auth/AuthProvider", () => ({
   useAuth: () => ({
     status: fake.status,
     configured: true,
-    redirectError: fake.redirectError,
     signInWithGoogle: fake.google,
   }),
 }));
-vi.mock("@/lib/auth/emailLink", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/auth/emailLink")>()),
+vi.mock("@/lib/auth/emailLink", () => ({
   sendLink: fake.send,
   forgetEmail: vi.fn(),
 }));
 
 beforeEach(() => {
   fake.status = "signedOut";
-  fake.redirectError = null;
   fake.google.mockReset().mockReturnValue(new Promise(() => {}));
   fake.send.mockReset().mockResolvedValue(undefined);
 });
@@ -47,8 +37,6 @@ test("a double click signs in once; the button is disabled and busy", async () =
   expect(fake.google).toHaveBeenCalledOnce();
   expect(google()).toBeDisabled();
   expect(google()).toHaveTextContent("Signing in…");
-  expect(google()).toHaveAttribute("aria-busy", "true");
-  expect(screen.getByRole("status")).toHaveTextContent("Signing in…");
   expect(screen.getByLabelText("Email")).toBeDisabled();
 });
 
@@ -99,60 +87,4 @@ test("a bad address is never sent; the daily limit is explained", async () => {
   expect(screen.getByRole("alert")).toHaveTextContent(
     "We can't send more sign-in emails right now.",
   );
-});
-
-test("after Google finishes the button stays busy until the app opens", async () => {
-  fake.google.mockResolvedValueOnce(undefined);
-  const { rerender } = render(<SignInPage />);
-  await userEvent.click(google());
-  // Firebase is done, but the session hasn't reported it yet
-  expect(google()).toBeDisabled();
-  fake.status = "registering";
-  rerender(<SignInPage />);
-  expect(google()).toBeDisabled();
-  // the backend refused the token
-  fake.status = "signedOut";
-  rerender(<SignInPage />);
-  expect(google()).toBeEnabled();
-});
-
-test("signing out later starts from a clean form", async () => {
-  const { rerender } = render(<SignInPage />);
-  await userEvent.type(screen.getByLabelText("Email"), "a@x.test");
-  await userEvent.click(
-    screen.getByRole("button", { name: "Email me a sign-in link" }),
-  );
-  // the link was opened in another tab, which signs this one in too
-  fake.status = "signedIn";
-  rerender(<SignInPage />);
-  fake.status = "signedOut";
-  rerender(<SignInPage />);
-  expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument();
-  expect(screen.getByLabelText("Email")).toHaveValue("");
-});
-
-test("focus moves to the new heading, and back, but not on first load", async () => {
-  render(<SignInPage />);
-  expect(document.body).toHaveFocus();
-  await userEvent.type(screen.getByLabelText("Email"), "a@x.test");
-  await userEvent.click(
-    screen.getByRole("button", { name: "Email me a sign-in link" }),
-  );
-  expect(
-    screen.getByRole("heading", { name: "Check your email" }),
-  ).toHaveFocus();
-  await userEvent.click(
-    screen.getByRole("button", { name: "Use a different email" }),
-  );
-  expect(screen.getByRole("heading", { name: "Sign in" })).toHaveFocus();
-});
-
-test("a failed redirect shows its message", async () => {
-  fake.redirectError = { code: "auth/internal-error" };
-  render(<SignInPage />);
-  await waitFor(() => {
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Google sign-in didn't finish. Try again.",
-    );
-  });
 });

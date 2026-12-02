@@ -1,6 +1,6 @@
 /** Email-link rules (accounts spec §5.4), with Firebase faked. */
 import { beforeEach, expect, test, vi } from "vitest";
-import { finishLink, isEmailAddress, savedEmail, sendLink } from "./emailLink";
+import { finishLink, savedEmail, sendLink } from "./emailLink";
 
 const fire = vi.hoisted(() => ({
   sendSignInLinkToEmail: vi.fn(),
@@ -36,22 +36,4 @@ test("finishing forgets the email and removes the code from the address", async 
   await finishLink("a@x.test", window.location.href);
   expect(savedEmail()).toBeNull();
   expect(window.location.href).not.toContain("oobCode");
-});
-
-test("a link that couldn't be finished keeps the email and the code", async () => {
-  await sendLink("a@x.test");
-  fire.signInWithEmailLink.mockRejectedValue(new Error("no"));
-  window.history.replaceState(null, "", "/sign-in/email?oobCode=secret");
-  await expect(finishLink("a@x.test", window.location.href)).rejects.toThrow();
-  expect(savedEmail()).toBe("a@x.test");
-  expect(window.location.href).toContain("oobCode");
-});
-
-test.each([
-  ["a@x.test", true],
-  ["", false],
-  ["a@x", false],
-  ["a b@x.test", false],
-])("isEmailAddress(%j) is %s", (text, expected) => {
-  expect(isEmailAddress(text)).toBe(expected);
 });

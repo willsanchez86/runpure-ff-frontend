@@ -1,4 +1,3 @@
-/** Layout shared by the sign-in screens (accounts spec §6.1 to §6.3). */
 import type { ReactNode } from "react";
 import styles from "./page.module.css";
 

@@ -4,11 +4,6 @@ import { getFirebaseAuth } from "./firebase";
 
 const KEY = "ffw-email-for-sign-in";
 
-/** True when the text looks like an email address (checked before it is used). */
-export function isEmailAddress(text: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text);
-}
-
 /** The email this browser asked a link for; null when there is none. */
 export function savedEmail(): string | null {
   try {

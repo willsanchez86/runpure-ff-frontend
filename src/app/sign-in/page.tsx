@@ -3,17 +3,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, type SyntheticEvent } from "react";
-import { PanelHeading } from "@/components/PanelHeading";
+import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { Spinner } from "@/components/Spinner";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import {
-  googleMessage,
-  INVALID_EMAIL,
-  isCancelled,
-  sendMessage,
-} from "@/lib/auth/authErrors";
-import { forgetEmail, isEmailAddress, sendLink } from "@/lib/auth/emailLink";
+import { googleMessage, isCancelled, sendMessage } from "@/lib/auth/authErrors";
+import { forgetEmail, sendLink } from "@/lib/auth/emailLink";
 import { SignInFrame } from "./SignInFrame";
 import styles from "./page.module.css";
 
@@ -21,41 +15,21 @@ type Busy = "google" | "email" | null;
 
 /** Renders signed out; goes to the app once sign-in is done. */
 export default function SignInPage() {
-  const { status, configured, redirectError, signInWithGoogle } = useAuth();
+  const { status, configured, signInWithGoogle } = useAuth();
   const router = useRouter();
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
-  // true after "Use a different email": the form is a panel the person came back to
-  const [cameBack, setCameBack] = useState(false);
-  const emailId = useId();
-
-  // Next keeps this page's state while the app is open (cacheComponents), so
-  // each return to signed out starts clean.
-  const [lastStatus, setLastStatus] = useState(status);
-  if (status !== lastStatus) {
-    setLastStatus(status);
-    if (status === "signedOut") {
-      setBusy(null);
-      setEmail("");
-      setSentTo(null);
-      setCameBack(false);
-    }
-  }
-
-  // a redirect's failure arrives after the page is back
-  const [lastRedirectError, setLastRedirectError] = useState<unknown>(null);
-  if (redirectError !== lastRedirectError) {
-    setLastRedirectError(redirectError);
-    if (redirectError && !isCancelled(redirectError)) {
-      setError(googleMessage(redirectError));
-    }
-  }
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (status === "signedIn") router.replace("/players");
   }, [status, router]);
+
+  useEffect(() => {
+    if (sentTo !== null) heading.current?.focus();
+  }, [sentTo]);
 
   if (status === "loading" || status === "signedIn") return null;
 
@@ -64,19 +38,21 @@ export default function SignInPage() {
   const onGoogle = () => {
     setBusy("google");
     setError(null);
-    // on success the button stays busy until the app opens
-    signInWithGoogle().catch((problem: unknown) => {
-      setBusy(null);
-      if (!isCancelled(problem)) setError(googleMessage(problem));
-    });
+    signInWithGoogle()
+      .catch((err: unknown) => {
+        if (!isCancelled(err)) setError(googleMessage(err));
+      })
+      .finally(() => {
+        setBusy(null);
+      });
   };
 
   const onEmail = (event: SyntheticEvent) => {
     event.preventDefault();
     const address = email.trim();
     setError(null);
-    if (!isEmailAddress(address)) {
-      setError(INVALID_EMAIL);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+      setError("Enter a valid email address.");
       return;
     }
     setBusy("email");
@@ -84,8 +60,8 @@ export default function SignInPage() {
       .then(() => {
         setSentTo(address);
       })
-      .catch((problem: unknown) => {
-        setError(sendMessage(problem));
+      .catch((err: unknown) => {
+        setError(sendMessage(err));
       })
       .finally(() => {
         setBusy(null);
@@ -95,7 +71,9 @@ export default function SignInPage() {
   if (sentTo !== null) {
     return (
       <SignInFrame>
-        <PanelHeading text="Check your email" />
+        <h1 ref={heading} tabIndex={-1}>
+          Check your email
+        </h1>
         <p className={styles.lede}>
           We sent a sign-in link to <b>{sentTo}</b>. Open it on this device to
           sign in automatically.
@@ -106,7 +84,6 @@ export default function SignInPage() {
           onClick={() => {
             forgetEmail();
             setSentTo(null);
-            setCameBack(true);
           }}
         >
           Use a different email
@@ -117,7 +94,7 @@ export default function SignInPage() {
 
   return (
     <SignInFrame>
-      <PanelHeading text="Sign in" moveFocus={cameBack} />
+      <h1>Sign in</h1>
       <p className={styles.lede}>New here? This creates your account.</p>
       <button
         type="button"
@@ -139,11 +116,11 @@ export default function SignInPage() {
       {configured ? (
         <form onSubmit={onEmail} noValidate>
           <p className={styles.or}>or</p>
-          <label className={styles.label} htmlFor={emailId}>
+          <label className={styles.label} htmlFor="email">
             Email
           </label>
           <input
-            id={emailId}
+            id="email"
             className={styles.input}
             type="email"
             autoComplete="email"
@@ -174,10 +151,6 @@ export default function SignInPage() {
           session is used instead (see .env.example).
         </p>
       )}
-      <p className="sr-only" role="status">
-        {working === "google" && "Signing in…"}
-        {working === "email" && "Sending…"}
-      </p>
       {error && (
         <p className={styles.err} role="alert">
           {error}

@@ -124,19 +124,10 @@
 }
 
 .or {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   color: var(--muted);
   font-size: 12px;
+  text-align: center;
   margin: 16px 0;
-}
-
-.or::before,
-.or::after {
-  content: "";
-  flex: 1;
-  border-top: 1px solid var(--line);
 }
 
 .label {

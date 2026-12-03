@@ -4,6 +4,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { Loading } from "@/components/Loading";
 import { Spinner } from "@/components/Spinner";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { googleMessage, isCancelled, sendMessage } from "@/lib/auth/authErrors";
@@ -16,13 +17,22 @@ type Busy = "google" | "email" | null;
 
 /** Renders signed out; goes to the app once sign-in is done. */
 export default function SignInPage() {
-  const { status, configured, signInWithGoogle } = useAuth();
+  const { status, configured, problem, clearProblem, signInWithGoogle } =
+    useAuth();
   const router = useRouter();
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+
+  // the button stays busy from the click until sign-in ends; a refused one
+  // comes back here as signed out
+  const [lastStatus, setLastStatus] = useState(status);
+  if (status !== lastStatus) {
+    setLastStatus(status);
+    if (status === "signedOut") setBusy(null);
+  }
 
   useEffect(() => {
     if (status === "signedIn") router.replace("/players");
@@ -32,33 +42,34 @@ export default function SignInPage() {
     if (sentTo !== null) heading.current?.focus();
   }, [sentTo]);
 
-  if (status === "loading" || status === "signedIn") return null;
+  if (status === "loading") return <Loading text="Loading…" />;
+  if (status === "signedIn") return <Loading text="Signing in…" />;
 
+  const alert = error ?? problem;
   const working: Busy = status === "registering" ? (busy ?? "google") : busy;
 
   const onGoogle = () => {
     logEvent("auth.google_started");
     setBusy("google");
     setError(null);
-    signInWithGoogle()
-      .catch((err: unknown) => {
-        const cancelled = isCancelled(err);
-        logEvent(
-          cancelled ? "auth.google_cancelled" : "auth.google_failed",
-          errorFields(err),
-          cancelled ? "info" : "error",
-        );
-        if (!cancelled) setError(googleMessage(err));
-      })
-      .finally(() => {
-        setBusy(null);
-      });
+    clearProblem();
+    signInWithGoogle().catch((err: unknown) => {
+      const cancelled = isCancelled(err);
+      logEvent(
+        cancelled ? "auth.google_cancelled" : "auth.google_failed",
+        errorFields(err),
+        cancelled ? "info" : "error",
+      );
+      setBusy(null);
+      if (!cancelled) setError(googleMessage(err));
+    });
   };
 
   const onEmail = (event: SyntheticEvent) => {
     event.preventDefault();
     const address = email.trim();
     setError(null);
+    clearProblem();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
       setError("Enter a valid email address.");
       return;
@@ -160,9 +171,9 @@ export default function SignInPage() {
           session is used instead (see .env.example).
         </p>
       )}
-      {error && (
+      {alert && (
         <p className={styles.err} role="alert">
-          {error}
+          {alert}
         </p>
       )}
     </SignInFrame>

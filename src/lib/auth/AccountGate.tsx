@@ -3,6 +3,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { Loading } from "@/components/Loading";
 import { Spinner } from "@/components/Spinner";
 import { GqlError } from "@/lib/api/gql";
 import { useMe } from "@/lib/api/hooks";
@@ -17,17 +18,11 @@ export function AccountGate({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
 
   if (me.data) return <>{children}</>;
-  // no flash of content while the account check runs
-  if (me.isLoading && !busy) return null;
+  // no content while the account check runs
+  if (me.isLoading && !busy) return <Loading text="Loading…" />;
   // signIn is still being sent: wait for it before saying anything is wrong
   if (recording) {
-    return (
-      <div className={styles.wrap}>
-        <p role="status">
-          <Spinner /> Signing in…
-        </p>
-      </div>
-    );
+    return <Loading text="Signing in…" />;
   }
 
   const noAccount =

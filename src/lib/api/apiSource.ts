@@ -251,7 +251,8 @@ async function fetchSeason(season: number): Promise<SeasonData> {
 /** The live source: GraphQL over the hand-written request layer (ADR-0019). */
 export const liveApiSource: DataSource = {
   me: async () => {
-    const data = await gqlRequest(MeDocument, undefined);
+    // the same limit as signIn, so a silent server ends in the error screen
+    const data = await gqlRequest(MeDocument, undefined, { timeoutMs: 10_000 });
     return (data.me as Me | null | undefined) ?? null;
   },
   signIn: async () => {

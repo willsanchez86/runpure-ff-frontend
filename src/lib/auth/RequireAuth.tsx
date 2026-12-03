@@ -5,6 +5,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
+import { Loading } from "@/components/Loading";
 import { useAuth } from "./AuthProvider";
 
 /** Wraps the authenticated (app) layout. */
@@ -16,7 +17,10 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     if (status === "signedOut") router.replace("/sign-in");
   }, [status, router]);
 
-  // nothing renders (and nothing fetches) until the session answers
-  if (status !== "signedIn") return null;
+  // the app doesn't render (and nothing fetches) until the session answers
+  if (status === "signedOut") return null;
+  if (status !== "signedIn") {
+    return <Loading text={status === "loading" ? "Loading…" : "Signing in…"} />;
+  }
   return <>{children}</>;
 }

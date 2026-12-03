@@ -7,6 +7,12 @@ function codeOf(error: unknown): string {
 
 const OFFLINE = "Can't connect. Check your internet and try again.";
 
+/** The API refused a new sign-in. */
+export const SIGN_IN_REFUSED = "We couldn't sign you in. Try again.";
+
+/** The API refused someone who was already signed in. */
+export const SESSION_ENDED = "You've been signed out. Sign in again.";
+
 /** True when the person closed the Google pop-up themselves. */
 export function isCancelled(error: unknown): boolean {
   const code = codeOf(error);

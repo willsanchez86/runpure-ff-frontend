@@ -28,6 +28,13 @@ test("an account opens the app", () => {
   expect(screen.getByText("the app")).toBeInTheDocument();
 });
 
+test("while the account check runs, progress shows and the app doesn't", () => {
+  fake.me.isLoading = true;
+  show();
+  expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+  expect(screen.queryByText("the app")).toBeNull();
+});
+
 test("no account: says so, hides the app, and Try again sends signIn", async () => {
   fake.me.error = new GqlError("Me", "x", 403, "ACCOUNT_REQUIRED");
   show();

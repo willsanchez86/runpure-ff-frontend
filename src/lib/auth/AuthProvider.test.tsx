@@ -9,6 +9,7 @@ const fake = vi.hoisted(() => ({
   listener: null as null | ((user: unknown) => void),
   signOut: vi.fn(),
   record: vi.fn(),
+  redirect: vi.fn(),
 }));
 vi.mock("./firebase", () => ({
   isFirebaseConfigured: true,
@@ -20,6 +21,7 @@ vi.mock("@firebase/auth", () => ({
     return () => {};
   },
   signOut: fake.signOut,
+  getRedirectResult: fake.redirect,
 }));
 vi.mock("./recordSignIn", () => ({ recordSignIn: fake.record }));
 
@@ -31,7 +33,13 @@ const person = (uid: string, authTime = "t1") => ({
 });
 
 function Status() {
-  return <p>{useAuth().status}</p>;
+  const { status, problem } = useAuth();
+  return (
+    <>
+      <p>{status}</p>
+      <p data-testid="problem">{problem}</p>
+    </>
+  );
 }
 
 async function start(firstUser: unknown) {
@@ -54,7 +62,8 @@ async function change(user: unknown) {
 
 beforeEach(() => {
   fake.listener = null;
-  fake.signOut.mockReset();
+  fake.signOut.mockReset().mockResolvedValue(undefined);
+  fake.redirect.mockReset().mockResolvedValue(null);
   fake.record.mockReset().mockResolvedValue({ id: "a", isOperator: false });
   localStorage.clear();
   queryClient.clear();
@@ -135,6 +144,54 @@ test("every step of a refused sign-in is logged, without who it was", async () =
   ]);
   expect(lines.join()).toContain('"status":401');
   expect(lines.join()).not.toMatch(/private|x\.test/);
+});
+
+test("a refused new sign-in says so; signing in again clears it", async () => {
+  fake.signOut.mockImplementation(() => {
+    fake.listener?.(null);
+    return Promise.resolve();
+  });
+  fake.record.mockImplementationOnce(() => {
+    emitAuthEvent("unauthorized");
+    return Promise.reject(new Error("401"));
+  });
+  await start(null);
+  await change(person("a"));
+  await screen.findByText("We couldn't sign you in. Try again.");
+  await screen.findByText("signedOut");
+  await change(person("a", "t2"));
+  await screen.findByText("signedIn");
+  expect(screen.getByTestId("problem")).toBeEmptyDOMElement();
+});
+
+test("a refusal after sign-in says the person was signed out", async () => {
+  await start(null);
+  await change(person("a"));
+  await screen.findByText("signedIn");
+  act(() => {
+    emitAuthEvent("unauthorized");
+  });
+  expect(
+    screen.getByText("You've been signed out. Sign in again."),
+  ).toBeInTheDocument();
+});
+
+test("a failed Google redirect is explained", async () => {
+  fake.redirect.mockRejectedValue({ code: "auth/internal-error" });
+  await start(null);
+  expect(
+    await screen.findByText("Google sign-in didn't finish. Try again."),
+  ).toBeInTheDocument();
+});
+
+test("no token (offline): the app opens so AccountGate can say so", async () => {
+  await start(null);
+  await change({
+    ...person("a"),
+    getIdTokenResult: () => Promise.reject(new Error("offline")),
+  });
+  await screen.findByText("signedIn");
+  expect(fake.record).not.toHaveBeenCalled();
 });
 
 test("changing user clears the last user's data", async () => {

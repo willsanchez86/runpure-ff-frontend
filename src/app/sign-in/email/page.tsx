@@ -17,7 +17,7 @@ type View = "working" | "ask" | "expired";
 
 /** Opened from the emailed link; goes to the app once sign-in is done. */
 export default function EmailLinkPage() {
-  const { status, configured } = useAuth();
+  const { status, configured, problem: refused } = useAuth();
   const router = useRouter();
   const [view, setView] = useState<View>("working");
   const [problem, setProblem] = useState<LinkProblem | null>(null);
@@ -26,8 +26,10 @@ export default function EmailLinkPage() {
 
   useEffect(() => {
     if (status === "signedIn") router.replace("/players");
-    if (status === "signedOut" && !configured) router.replace("/sign-in");
-  }, [status, configured, router]);
+    // a refused sign-in ends on the sign-in page, which says why
+    if (status === "signedOut" && (!configured || refused !== null))
+      router.replace("/sign-in");
+  }, [status, configured, refused, router]);
 
   const finish = async (address: string) => {
     setView("working");
@@ -55,12 +57,17 @@ export default function EmailLinkPage() {
       const address = savedEmail();
       if (address === null) setView("ask");
       else await finish(address);
-    })();
+    })().catch((error: unknown) => {
+      // Firebase didn't load, so the link wasn't checked or used
+      logEvent("auth.link_check_failed", errorFields(error), "error");
+      setProblem("offline");
+      setView("ask");
+    });
   }, [status, configured]);
 
-  if (status === "loading" || status === "signedIn") return null;
-
-  if (view === "expired") {
+  // not while a session answers or the app opens
+  const waiting = status !== "signedOut";
+  if (view === "expired" && !waiting) {
     return (
       <SignInFrame>
         <h1>Link not valid</h1>
@@ -74,7 +81,7 @@ export default function EmailLinkPage() {
     );
   }
 
-  if (view === "working" || status === "registering") {
+  if (view === "working" || waiting) {
     return (
       <SignInFrame>
         <p className={styles.working} role="status">

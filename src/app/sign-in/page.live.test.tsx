@@ -8,12 +8,16 @@ const fake = vi.hoisted(() => ({
   google: vi.fn(),
   send: vi.fn(),
   status: "signedOut",
+  problem: null as string | null,
+  clearProblem: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("@/lib/auth/AuthProvider", () => ({
   useAuth: () => ({
     status: fake.status,
     configured: true,
+    problem: fake.problem,
+    clearProblem: fake.clearProblem,
     signInWithGoogle: fake.google,
   }),
 }));
@@ -24,6 +28,8 @@ vi.mock("@/lib/auth/emailLink", () => ({
 
 beforeEach(() => {
   fake.status = "signedOut";
+  fake.problem = null;
+  fake.clearProblem.mockReset();
   fake.google.mockReset().mockReturnValue(new Promise(() => {}));
   fake.send.mockReset().mockResolvedValue(undefined);
 });
@@ -44,6 +50,34 @@ test("the button stays busy while the backend registers the sign-in", () => {
   fake.status = "registering";
   render(<SignInPage />);
   expect(google()).toBeDisabled();
+});
+
+test("busy without a gap from the click to the end, then free again", async () => {
+  fake.google.mockResolvedValue(undefined);
+  const { rerender } = render(<SignInPage />);
+  await userEvent.click(google());
+  // Google answered; the session hasn't changed yet
+  expect(google()).toBeDisabled();
+  fake.status = "registering";
+  rerender(<SignInPage />);
+  expect(google()).toHaveTextContent("Signing in…");
+  // the API refused it
+  fake.status = "signedOut";
+  fake.problem = "We couldn't sign you in. Try again.";
+  rerender(<SignInPage />);
+  expect(google()).toBeEnabled();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "We couldn't sign you in. Try again.",
+  );
+  fake.clearProblem.mockReset();
+  await userEvent.click(google());
+  expect(fake.clearProblem).toHaveBeenCalledOnce();
+});
+
+test.each(["loading", "signedIn"])("%s shows progress", (status) => {
+  fake.status = status;
+  render(<SignInPage />);
+  expect(screen.getByRole("status")).toBeInTheDocument();
 });
 
 test("closing the pop-up is not an error; a failure is", async () => {

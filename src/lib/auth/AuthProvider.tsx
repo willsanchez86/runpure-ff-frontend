@@ -17,7 +17,13 @@ import type { User } from "@firebase/auth";
 import { onAuthEvent } from "@/lib/api/authEvents";
 import { clearSessionCache, queryClient } from "@/lib/api/queryClient";
 import { errorFields, logEvent } from "@/lib/log";
-import { isPopupBlocked } from "./authErrors";
+import {
+  googleMessage,
+  isCancelled,
+  isPopupBlocked,
+  SESSION_ENDED,
+  SIGN_IN_REFUSED,
+} from "./authErrors";
 import { forgetEmail } from "./emailLink";
 import { getFirebaseAuth, isFirebaseConfigured } from "./firebase";
 import { recordSignIn } from "./recordSignIn";
@@ -42,6 +48,9 @@ interface Session {
 interface AuthContextValue extends Session {
   /** False in sample mode (no Firebase env); the sign-in screen says so. */
   configured: boolean;
+  /** Why the person is signed out when they didn't ask to be; else null. */
+  problem: string | null;
+  clearProblem: () => void;
   signInWithGoogle: () => Promise<void>;
   /** Sends signIn again (the "Try again" button). */
   retrySignIn: () => Promise<void>;
@@ -85,40 +94,69 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user: null,
     recording: false,
   });
+  const [problem, setProblem] = useState<string | null>(null);
   const current = useRef<User | null>(null);
+  // true while signIn is being sent: a refusal then is a failed sign-in
+  const sending = useRef(false);
 
-  const onUser = useCallback(async (user: User | null, first: boolean) => {
-    // a different user, or none: the last one's data must not stay (ADR-0001)
-    if (current.current && current.current.uid !== user?.uid)
-      clearSessionCache();
-    current.current = user;
-    if (!user) {
-      logEvent("auth.state", { signedIn: false, firstCheck: first });
-      setSession(SIGNED_OUT);
-      return;
-    }
-    const display = displayOf(user);
-    const isCurrent = () => current.current?.uid === user.uid;
-    const { authTime } = await user.getIdTokenResult();
-    if (!isCurrent()) return;
-    const confirmed = isConfirmed({ uid: user.uid, authTime });
-    logEvent("auth.state", { signedIn: true, firstCheck: first, confirmed });
-    // a reload opens the app at once; only a fresh sign-in waits for the backend
-    setSession({
-      status: confirmed || first ? "signedIn" : "registering",
-      user: display,
-      recording: !confirmed,
-    });
-    if (confirmed) return;
-    try {
-      await register(user, isCurrent);
-    } catch (error) {
-      // AccountGate asks for `me` and shows what went wrong
-      logEvent("auth.sign_in_failed", errorFields(error), "error");
-    }
-    if (isCurrent())
-      setSession({ status: "signedIn", user: display, recording: false });
+  const clearProblem = useCallback(() => {
+    setProblem(null);
   }, []);
+
+  const send = useCallback(async (user: User) => {
+    sending.current = true;
+    try {
+      await register(user, () => current.current?.uid === user.uid);
+    } finally {
+      sending.current = false;
+    }
+  }, []);
+
+  const onUser = useCallback(
+    async (user: User | null, first: boolean) => {
+      // a different user, or none: the last one's data must not stay (ADR-0001)
+      if (current.current && current.current.uid !== user?.uid)
+        clearSessionCache();
+      current.current = user;
+      if (!user) {
+        logEvent("auth.state", { signedIn: false, firstCheck: first });
+        setSession(SIGNED_OUT);
+        return;
+      }
+      setProblem(null);
+      const display = displayOf(user);
+      const isCurrent = () => current.current?.uid === user.uid;
+      let authTime: string;
+      try {
+        ({ authTime } = await user.getIdTokenResult());
+      } catch (error) {
+        // no token (often offline): AccountGate asks for `me` and says so
+        logEvent("auth.token_unavailable", errorFields(error), "error");
+        if (isCurrent())
+          setSession({ status: "signedIn", user: display, recording: false });
+        return;
+      }
+      if (!isCurrent()) return;
+      const confirmed = isConfirmed({ uid: user.uid, authTime });
+      logEvent("auth.state", { signedIn: true, firstCheck: first, confirmed });
+      // a reload opens the app at once; only a fresh sign-in waits for the backend
+      setSession({
+        status: confirmed || first ? "signedIn" : "registering",
+        user: display,
+        recording: !confirmed,
+      });
+      if (confirmed) return;
+      try {
+        await send(user);
+      } catch (error) {
+        // AccountGate asks for `me` and shows what went wrong
+        logEvent("auth.sign_in_failed", errorFields(error), "error");
+      }
+      if (isCurrent())
+        setSession({ status: "signedIn", user: display, recording: false });
+    },
+    [send],
+  );
 
   const signOutUser = useCallback(async () => {
     // A second account in this browser must never see this one's data
@@ -151,14 +189,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       const auth = await getFirebaseAuth();
-      const { onAuthStateChanged } = await import("@firebase/auth");
+      const { getRedirectResult, onAuthStateChanged } =
+        await import("@firebase/auth");
       if (flags.cancelled) return;
+      // a Google redirect (pop-up blocked) that failed comes back here
+      getRedirectResult(auth).catch((error: unknown) => {
+        logEvent("auth.google_redirect_failed", errorFields(error), "error");
+        if (!flags.cancelled && !isCancelled(error))
+          setProblem(googleMessage(error));
+      });
       let first = true;
       unsubscribe = onAuthStateChanged(auth, (user) => {
         void onUser(user, first);
         first = false;
       });
-    })();
+    })().catch((error: unknown) => {
+      // Firebase didn't start: show the sign-in screen, not an endless spinner
+      logEvent("auth.start_failed", errorFields(error), "error");
+      if (flags.cancelled) return;
+      setProblem(googleMessage(error));
+      setSession(SIGNED_OUT);
+    });
     return () => {
       flags.cancelled = true;
       unsubscribe();
@@ -171,7 +222,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // the API refused the token: sign out, which leads to /sign-in
         if (event === "unauthorized") {
           logEvent("auth.signed_out_by_api", {}, "error");
-          void signOutUser();
+          // later refusals of the same sign-out have no user and say nothing new
+          if (current.current)
+            setProblem(sending.current ? SIGN_IN_REFUSED : SESSION_ENDED);
+          signOutUser().catch((error: unknown) => {
+            logEvent("auth.sign_out_failed", errorFields(error), "error");
+          });
         }
         // the API has no account: let AccountGate ask again and show its screen
         else if (queryClient.getQueryState(["me"])?.status === "success")
@@ -201,18 +257,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const retrySignIn = useCallback(async () => {
     const user = current.current;
-    if (user) await register(user, () => current.current?.uid === user.uid);
-  }, []);
+    if (user) await send(user);
+  }, [send]);
 
   const value = useMemo(
     () => ({
       ...session,
       configured: isFirebaseConfigured,
+      problem,
+      clearProblem,
       signInWithGoogle,
       retrySignIn,
       signOutUser,
     }),
-    [session, signInWithGoogle, retrySignIn, signOutUser],
+    [
+      session,
+      problem,
+      clearProblem,
+      signInWithGoogle,
+      retrySignIn,
+      signOutUser,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

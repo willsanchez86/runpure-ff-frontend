@@ -526,8 +526,23 @@
   font-weight: 800;
 }
 
-.stubStar {
+.star {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  flex: none;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
   color: var(--te);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+.star:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .pos {

@@ -1,6 +1,7 @@
 /** Columns & filters modal (player spec §7): draft-based — edits stage into a
  * draft; Apply commits (sort preserved), Reset restores defaults, Cancel/ESC
- * discards. Free agents / Watchlist stay visible-but-disabled (no league). */
+ * discards. Watched only is session state, not a remembered setting (watch-list
+ * spec §4.3). Free agents stays visible-but-disabled (no league). */
 "use client";
 
 import { useState } from "react";
@@ -17,6 +18,7 @@ import {
 import { useSettings } from "@/lib/settings/SettingsProvider";
 import { CAT_ORDER, COLS, PRESETS } from "@/features/players/columns";
 import pstyles from "@/features/players/players.module.css";
+import { useWatchList } from "@/features/watchlist/WatchListProvider";
 import styles from "./columns.module.css";
 
 // IDP removed from Phase 1 (owner, 2026-11-17)
@@ -64,12 +66,18 @@ function statusOptions(model: SeasonModel): string[] {
 /** The modal; mounts only while open. */
 export function ColumnsModal({
   model,
+  watchedOnly,
+  onWatchedOnly,
   onClose,
 }: {
   model: SeasonModel;
+  watchedOnly: boolean;
+  onWatchedOnly: (on: boolean) => void;
   onClose: () => void;
 }) {
   const { settings, update } = useSettings();
+  const watchList = useWatchList();
+  const [draftWatchedOnly, setDraftWatchedOnly] = useState(watchedOnly);
   // edits stage into this draft; nothing applies until Apply commits it
   const [draft, setDraft] = useState<Draft>({
     posFilter: settings.posFilter,
@@ -115,11 +123,13 @@ export function ColumnsModal({
   // Apply commits the whole draft at once; sort survives (PRD)
   const apply = () => {
     update(draft); // sort intentionally untouched (PRD: toggling keeps sort)
+    onWatchedOnly(draftWatchedOnly);
     onClose();
   };
   // Reset restores factory defaults into the draft (still needs Apply)
   const reset = () => {
     const factory = defaultSettings(model.playedWeeks);
+    setDraftWatchedOnly(false);
     setDraft({
       posFilter: "ALL",
       teamFilter: "ALL",
@@ -263,14 +273,29 @@ export function ColumnsModal({
                   <span className={pstyles.soontag}>soon</span>
                 </Tip>
               </span>
-              <span className={`${styles.check} ${styles.soon}`}>
-                <label>
-                  <input type="checkbox" disabled /> Watchlist
-                </label>
-                <Tip tip="Arrives in the first later phase" muted>
-                  <span className={pstyles.soontag}>soon</span>
-                </Tip>
-              </span>
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={draftWatchedOnly}
+                  disabled={watchList.status !== "ready"}
+                  onChange={(event) => {
+                    setDraftWatchedOnly(event.target.checked);
+                  }}
+                />
+                Watched only
+              </label>
+              {watchList.status === "error" && (
+                <span className={styles.check} role="alert">
+                  Couldn&apos;t load your watch list.
+                  <button
+                    type="button"
+                    className={pstyles.linkbtn}
+                    onClick={watchList.retry}
+                  >
+                    Retry
+                  </button>
+                </span>
+              )}
             </div>
             <div className={styles.display}>
               <div className={styles.cft}>Display</div>

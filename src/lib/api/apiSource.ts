@@ -13,13 +13,16 @@ import type {
 } from "./contract";
 import { gqlRequest } from "./gql";
 import {
+  AddToWatchListDocument,
   FreshnessDocument,
   GamesDocument,
   MeDocument,
   PlayersDocument,
+  RemoveFromWatchListDocument,
   SignInDocument,
   StatLinesDocument,
   TeamsDocument,
+  WatchListDocument,
   type StatLinesQuery,
 } from "../../../generated/graphql";
 
@@ -28,6 +31,9 @@ type GqlStatItem = NonNullable<
 >[number];
 
 const STAT_PAGE_LIMIT = 5000;
+
+/** A star gives up after this long, so it never stays stuck. */
+const WATCH_TIMEOUT_MS = 10_000;
 
 /** WR vs TE (and DB/LB/DL) come from the player row; the union type alone
  * can't distinguish them (WrTeStatLine / IdpStatLine are shared shapes). */
@@ -262,5 +268,21 @@ export const liveApiSource: DataSource = {
       statsLoadedAt: data.dataFreshness.statsLoadedAt ?? null,
       gamesLoadedAt: data.dataFreshness.gamesLoadedAt ?? null,
     };
+  },
+  watchList: async () => {
+    const data = await gqlRequest(WatchListDocument, undefined, {
+      timeoutMs: WATCH_TIMEOUT_MS,
+    });
+    return data.watchList.map((entry) => entry.playerId);
+  },
+  setWatched: async (playerId, watched) => {
+    const variables = { playerIds: [playerId] };
+    const options = { timeoutMs: WATCH_TIMEOUT_MS };
+    const { changed, unchanged } = watched
+      ? (await gqlRequest(AddToWatchListDocument, variables, options))
+          .addToWatchList
+      : (await gqlRequest(RemoveFromWatchListDocument, variables, options))
+          .removeFromWatchList;
+    return [...changed, ...unchanged];
   },
 };

@@ -104,6 +104,39 @@ test("a reload after a failure opens the app and sends again", async () => {
   expect(localStorage.length).toBe(0);
 });
 
+test("every step of a refused sign-in is logged, without who it was", async () => {
+  const lines: string[] = [];
+  const capture = (line: unknown) => {
+    lines.push(String(line));
+  };
+  const info = vi.spyOn(console, "info").mockImplementation(capture);
+  const error = vi.spyOn(console, "error").mockImplementation(capture);
+  fake.record.mockImplementation(() => {
+    emitAuthEvent("unauthorized");
+    return Promise.reject(
+      Object.assign(new Error("private"), { name: "GqlError", status: 401 }),
+    );
+  });
+  await start(null);
+  await change(person("uid-private"));
+  await waitFor(() => {
+    expect(lines.join()).toContain("auth.sign_in_failed");
+  });
+  info.mockRestore();
+  error.mockRestore();
+  const events = lines.map(
+    (line) => (JSON.parse(line) as { event: string }).event,
+  );
+  expect(events).toEqual([
+    "auth.state",
+    "auth.state",
+    "auth.signed_out_by_api",
+    "auth.sign_in_failed",
+  ]);
+  expect(lines.join()).toContain('"status":401');
+  expect(lines.join()).not.toMatch(/private|x\.test/);
+});
+
 test("changing user clears the last user's data", async () => {
   await start(person("a"));
   queryClient.setQueryData(["private"], "a's data");

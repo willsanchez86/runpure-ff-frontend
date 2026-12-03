@@ -8,6 +8,7 @@ import { Spinner } from "@/components/Spinner";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { googleMessage, isCancelled, sendMessage } from "@/lib/auth/authErrors";
 import { forgetEmail, sendLink } from "@/lib/auth/emailLink";
+import { errorFields, logEvent } from "@/lib/log";
 import { SignInFrame } from "./SignInFrame";
 import styles from "./page.module.css";
 
@@ -36,11 +37,18 @@ export default function SignInPage() {
   const working: Busy = status === "registering" ? (busy ?? "google") : busy;
 
   const onGoogle = () => {
+    logEvent("auth.google_started");
     setBusy("google");
     setError(null);
     signInWithGoogle()
       .catch((err: unknown) => {
-        if (!isCancelled(err)) setError(googleMessage(err));
+        const cancelled = isCancelled(err);
+        logEvent(
+          cancelled ? "auth.google_cancelled" : "auth.google_failed",
+          errorFields(err),
+          cancelled ? "info" : "error",
+        );
+        if (!cancelled) setError(googleMessage(err));
       })
       .finally(() => {
         setBusy(null);
@@ -61,6 +69,7 @@ export default function SignInPage() {
         setSentTo(address);
       })
       .catch((err: unknown) => {
+        logEvent("auth.link_send_failed", errorFields(err), "error");
         setError(sendMessage(err));
       })
       .finally(() => {

@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { Spinner } from "@/components/Spinner";
 import { GqlError } from "@/lib/api/gql";
 import { useMe } from "@/lib/api/hooks";
+import { errorFields, logEvent } from "@/lib/log";
 import { useAuth } from "./AuthProvider";
 import styles from "./AccountGate.module.css";
 
@@ -36,7 +37,8 @@ export function AccountGate({ children }: { children: ReactNode }) {
     setBusy(true);
     try {
       await retrySignIn();
-    } catch {
+    } catch (error) {
+      logEvent("auth.try_again_failed", errorFields(error), "error");
       await me.refetch();
     }
     setBusy(false);

@@ -50,6 +50,42 @@ test("an HTTP error status fails with the status in the message", async () => {
   await expect(gqlRequest(MeDocument, undefined)).rejects.toThrow("429");
 });
 
+test("a refused request is logged without the token or the server's text", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() =>
+      Promise.resolve(new Response('{"error":"private"}', { status: 401 })),
+    ),
+  );
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  await expect(gqlRequest(MeDocument, undefined)).rejects.toThrow("401");
+  const line = String(spy.mock.calls[0]?.[0]);
+  spy.mockRestore();
+  expect(JSON.parse(line)).toMatchObject({
+    event: "api.request_failed",
+    operation: "Me",
+    status: 401,
+    hadToken: false,
+  });
+  expect(line).not.toContain("private");
+});
+
+test("no response at all is logged and still fails", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.reject(new TypeError("private"))),
+  );
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  await expect(gqlRequest(MeDocument, undefined)).rejects.toThrow(TypeError);
+  const line = String(spy.mock.calls[0]?.[0]);
+  spy.mockRestore();
+  expect(JSON.parse(line)).toMatchObject({
+    event: "api.no_response",
+    name: "TypeError",
+  });
+  expect(line).not.toContain("private");
+});
+
 test.each([
   [401, {}, "unauthorized"],
   [

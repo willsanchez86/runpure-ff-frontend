@@ -16,6 +16,7 @@ import {
 import type { User } from "@firebase/auth";
 import { onAuthEvent } from "@/lib/api/authEvents";
 import { clearSessionCache, queryClient } from "@/lib/api/queryClient";
+import { errorFields, logEvent } from "@/lib/log";
 import { isPopupBlocked } from "./authErrors";
 import { forgetEmail } from "./emailLink";
 import { getFirebaseAuth, isFirebaseConfigured } from "./firebase";
@@ -72,6 +73,7 @@ async function register(user: User, isCurrent: () => boolean): Promise<void> {
   const { authTime } = await user.getIdTokenResult();
   const me = await recordSignIn();
   if (!isCurrent()) return;
+  logEvent("auth.sign_in_recorded");
   saveConfirmed({ uid: user.uid, authTime });
   queryClient.setQueryData(["me"], me);
 }
@@ -91,6 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearSessionCache();
     current.current = user;
     if (!user) {
+      logEvent("auth.state", { signedIn: false, firstCheck: first });
       setSession(SIGNED_OUT);
       return;
     }
@@ -99,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { authTime } = await user.getIdTokenResult();
     if (!isCurrent()) return;
     const confirmed = isConfirmed({ uid: user.uid, authTime });
+    logEvent("auth.state", { signedIn: true, firstCheck: first, confirmed });
     // a reload opens the app at once; only a fresh sign-in waits for the backend
     setSession({
       status: confirmed || first ? "signedIn" : "registering",
@@ -108,8 +112,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (confirmed) return;
     try {
       await register(user, isCurrent);
-    } catch {
+    } catch (error) {
       // AccountGate asks for `me` and shows what went wrong
+      logEvent("auth.sign_in_failed", errorFields(error), "error");
     }
     if (isCurrent())
       setSession({ status: "signedIn", user: display, recording: false });
@@ -164,7 +169,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () =>
       onAuthEvent((event) => {
         // the API refused the token: sign out, which leads to /sign-in
-        if (event === "unauthorized") void signOutUser();
+        if (event === "unauthorized") {
+          logEvent("auth.signed_out_by_api", {}, "error");
+          void signOutUser();
+        }
         // the API has no account: let AccountGate ask again and show its screen
         else if (queryClient.getQueryState(["me"])?.status === "success")
           void queryClient.resetQueries({ queryKey: ["me"] });
@@ -186,6 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await signInWithPopup(auth, google);
     } catch (error) {
       if (!isPopupBlocked(error)) throw error;
+      logEvent("auth.google_popup_blocked", {}, "warn");
       await signInWithRedirect(auth, google);
     }
   }, []);

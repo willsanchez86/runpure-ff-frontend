@@ -2,6 +2,7 @@
 import type { Me } from "@/lib/api/contract";
 import { GqlError } from "@/lib/api/gql";
 import { dataSource } from "@/lib/api/sources";
+import { errorFields, logEvent } from "@/lib/log";
 
 const WAITS_MS = [1_000, 2_000, 4_000];
 
@@ -23,6 +24,11 @@ async function attempt(): Promise<Me> {
     } catch (error) {
       const ms = WAITS_MS.at(tries);
       if (ms === undefined || !canRetry(error)) throw error;
+      logEvent(
+        "auth.sign_in_retry",
+        { attempt: tries + 1, waitMs: ms, ...errorFields(error) },
+        "warn",
+      );
       await wait(ms);
     }
   }

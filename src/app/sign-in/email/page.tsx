@@ -9,6 +9,7 @@ import { Spinner } from "@/components/Spinner";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { linkProblem, type LinkProblem } from "@/lib/auth/authErrors";
 import { finishLink, isLink, savedEmail } from "@/lib/auth/emailLink";
+import { errorFields, logEvent } from "@/lib/log";
 import { SignInFrame } from "../SignInFrame";
 import styles from "../page.module.css";
 
@@ -34,6 +35,7 @@ export default function EmailLinkPage() {
     try {
       await finishLink(address, window.location.href);
     } catch (error) {
+      logEvent("auth.link_failed", errorFields(error), "error");
       const why = linkProblem(error);
       setProblem(why);
       setView(why === "expired" ? "expired" : "ask");

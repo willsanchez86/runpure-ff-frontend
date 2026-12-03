@@ -3,6 +3,7 @@
  * Caching belongs to TanStack Query; this module only performs one request. */
 import type { TypedDocumentNode } from "@graphql-typed-document-node/core";
 import { getFirebaseAuth, isFirebaseConfigured } from "@/lib/auth/firebase";
+import { errorFields, logEvent } from "@/lib/log";
 import { emitAuthEvent } from "./authEvents";
 
 /** A GraphQL error entry as the endpoint reports it. */
@@ -94,6 +95,8 @@ export async function gqlRequest<TData, TVariables>(
   if (!url) throw new GqlError(op, "NEXT_PUBLIC_API_URL is not set.");
 
   const token = await idToken();
+  const started = performance.now();
+  const elapsedMs = () => Math.round(performance.now() - started);
   const res = await fetch(url, {
     method: "POST",
     ...(options.timeoutMs === undefined
@@ -107,10 +110,30 @@ export async function gqlRequest<TData, TVariables>(
       ...(variables === undefined ? {} : { variables }),
       extensions: { persistedQuery: { version: 1, sha256Hash: hash } },
     }),
+  }).catch((error: unknown) => {
+    // no response: offline, CORS, timeout or the API is down
+    logEvent(
+      "api.no_response",
+      { operation: op, ms: elapsedMs(), ...errorFields(error) },
+      "error",
+    );
+    throw error;
   });
 
   if (!res.ok) {
     const code = await errorCode(res);
+    logEvent(
+      "api.request_failed",
+      {
+        operation: op,
+        status: res.status,
+        code,
+        // a request without a token is a different bug from a refused token
+        hadToken: token !== null,
+        ms: elapsedMs(),
+      },
+      "error",
+    );
     if (res.status === 401) emitAuthEvent("unauthorized");
     if (code === "ACCOUNT_REQUIRED") emitAuthEvent("accountRequired");
     throw new GqlError(

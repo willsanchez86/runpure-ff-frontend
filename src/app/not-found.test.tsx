@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/auth/AuthProvider", () => ({
   useAuth: () => ({
     status: auth.status,
-    user: { name: "Sample Owner", email: "owner@example.test" },
+    user: { name: "Test Owner", email: "owner@example.test" },
     signOutUser: vi.fn(),
   }),
 }));

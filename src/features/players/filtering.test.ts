@@ -1,7 +1,7 @@
 /** List logic tests (player spec §11): filter combos + match semantics, sort
  * direction + name tie-break, nulls last. */
 import { expect, test } from "vitest";
-import { buildSeason, SAMPLE } from "@/lib/sample/world";
+import { buildSeason, SAMPLE } from "@/test/fixtures/world";
 import { buildSeasonModel, playerRangeStats } from "@/lib/scoring/engine";
 import { defaultSettings } from "@/lib/settings/model";
 import { filterRows, matchesPosition, sortRows, type Row } from "./filtering";
@@ -19,7 +19,8 @@ test("FLEX and IDP pills match their position families", () => {
   const rb = model.players.find((player) => player.position === "RB");
   const lb = model.players.find((player) => player.position === "LB");
   const qb = model.players.find((player) => player.position === "QB");
-  if (!rb || !lb || !qb) throw new Error("sample should have all positions");
+  if (!rb || !lb || !qb)
+    throw new Error("the fixture should have all positions");
   expect(matchesPosition("FLEX", rb)).toBe(true);
   expect(matchesPosition("FLEX", qb)).toBe(false);
   expect(matchesPosition("IDP", lb)).toBe(true);

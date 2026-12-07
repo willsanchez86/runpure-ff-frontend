@@ -1,7 +1,7 @@
 /** Matchup column (owner, 2026-11-29): which week it shows, and the kickoff
  * label in Eastern time. */
 import { expect, test } from "vitest";
-import { buildSeason, SAMPLE } from "@/lib/sample/world";
+import { buildSeason, SAMPLE } from "@/test/fixtures/world";
 import { buildSeasonModel } from "@/lib/scoring/engine";
 import { defaultSettings } from "@/lib/settings/model";
 import { kickoffLabel } from "./cells";

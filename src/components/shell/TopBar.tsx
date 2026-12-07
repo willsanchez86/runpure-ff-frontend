@@ -6,7 +6,6 @@
 import { MenuPopover } from "@/components/overlay/MenuPopover";
 import { Tip } from "@/components/overlay/Tip";
 import { useFreshness } from "@/lib/api/hooks";
-import { IS_SAMPLE_MODE } from "@/lib/api/sources";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import styles from "./TopBar.module.css";
 
@@ -29,8 +28,7 @@ function freshnessText(loadedAt: string | null | undefined): {
     minute: "2-digit",
     timeZone: "America/New_York",
   });
-  const prefix = IS_SAMPLE_MODE ? "Sample data" : "NFL data";
-  return { text: `${prefix} · updated ${when} ET`, stale };
+  return { text: `NFL data · updated ${when} ET`, stale };
 }
 
 /** The freshness note (always visible, foundation spec §10). */

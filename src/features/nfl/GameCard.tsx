@@ -17,8 +17,8 @@ function teamHue(abbr: string): number {
   return hash;
 }
 
-/** The real team logo (nflverse URL); sources without one (sample data)
- * fall back to the coloured abbreviation block. */
+/** The real team logo (nflverse URL); a team without one falls back to the
+ * coloured abbreviation block. */
 function TeamChip({
   abbr,
   team,

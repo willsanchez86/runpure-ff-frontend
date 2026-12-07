@@ -1,12 +1,11 @@
-/** Sample data source generator — a port of the Phase 1 prototype's data.js
- * (foundation spec §6.4, P6) emitting the contract shapes of the player spec
- * §9 / NFL spec §6. Deterministic: identities are seeded once; each season is
- * seeded by its year; each player's season stream by (id, year), so results
- * are identical regardless of which season a screen fetches first.
+/** Test fixture: generated season data in the contract shapes of the player spec §9 / NFL spec §6, for
+ * unit and component tests only; the app never imports it (foundation spec §6.4, v1.1). A port of the
+ * Phase 1 prototype's data.js. Deterministic: identities are seeded once; each season is seeded by its
+ * year; each player's season stream by (id, year), so results are identical regardless of which season a
+ * test asks for first.
  *
- * Sample-mode limits (lifted by the real API at contract cut-over): regular
- * season only (no PRE/POST games), and injury status exists only for the
- * current season. */
+ * Limits: regular season only (no PRE/POST games), and injury status exists only for the season in
+ * SAMPLE. */
 import type {
   Game,
   Player,

@@ -223,8 +223,8 @@ export interface SeasonData {
   games: Game[];
 }
 
-/** The seam between screens and transport (foundation spec §6.4, decision F2):
- * apiSource speaks GraphQL at cut-over; sampleSource is the prototype port. */
+/** The seam between screens and transport (foundation spec §6.4): implemented by the GraphQL source in
+ * sources.ts, and by test doubles. */
 export interface DataSource {
   me: () => Promise<Me | null>;
   /** Records the current sign-in; creates the account on the first one (ADR-0040). */

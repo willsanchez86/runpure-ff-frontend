@@ -1,7 +1,7 @@
 /** Engine tests (foundation spec §11/§12): gaps never zeros, volatility's
  * 3-game floor, range windows, matchup thresholds, scoring-switch cascade. */
 import { expect, test } from "vitest";
-import { buildSeason, SAMPLE } from "@/lib/sample/world";
+import { buildSeason, SAMPLE } from "@/test/fixtures/world";
 import {
   buildSeasonModel,
   matchup,

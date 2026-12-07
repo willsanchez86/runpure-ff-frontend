@@ -1,6 +1,6 @@
 /** Auth context (foundation spec §5; accounts spec §5): Google and email-link
- * sign-in via Firebase, then the backend's signIn call. A labelled stub session
- * stands in when Firebase env is absent (local sample mode, spec §6.4). */
+ * sign-in via Firebase, then the backend's signIn call. Without the Firebase
+ * settings nobody can sign in (accounts spec §5.6, v1.2). */
 "use client";
 
 import {
@@ -39,7 +39,7 @@ interface Session {
 }
 
 interface AuthContextValue extends Session {
-  /** False in sample mode (no Firebase env); the sign-in screen says so. */
+  /** False when the build lacks the Firebase settings; the sign-in screen says so. */
   configured: boolean;
   signInWithGoogle: () => Promise<void>;
   /** Sends signIn again (the "Try again" button). */
@@ -49,16 +49,9 @@ interface AuthContextValue extends Session {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const STUB_KEY = "ffw-stub-session";
-const STUB_USER: AuthUser = { name: "Sample Owner", email: "sample@local" };
 const SIGNED_OUT: Session = {
   status: "signedOut",
   user: null,
-  recording: false,
-};
-const STUB_SESSION: Session = {
-  status: "signedIn",
-  user: STUB_USER,
   recording: false,
 };
 
@@ -121,7 +114,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearSessionCache();
     forgetEmail();
     if (!isFirebaseConfigured) {
-      sessionStorage.removeItem(STUB_KEY);
       setSession(SIGNED_OUT);
       return;
     }
@@ -137,12 +129,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let unsubscribe = () => {};
     void (async () => {
       if (!isFirebaseConfigured) {
-        // stub mode: a session flag stands in for Firebase until config exists
-        const hasStub = sessionStorage.getItem(STUB_KEY) === "1";
+        // no Firebase settings: nobody can sign in
         await Promise.resolve();
-        if (!flags.cancelled) {
-          setSession(hasStub ? STUB_SESSION : SIGNED_OUT);
-        }
+        if (!flags.cancelled) setSession(SIGNED_OUT);
         return;
       }
       const auth = await getFirebaseAuth();
@@ -173,11 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signInWithGoogle = useCallback(async () => {
-    if (!isFirebaseConfigured) {
-      sessionStorage.setItem(STUB_KEY, "1");
-      setSession(STUB_SESSION);
-      return;
-    }
+    // throws when the Firebase settings are missing
     const auth = await getFirebaseAuth();
     const { GoogleAuthProvider, signInWithPopup, signInWithRedirect } =
       await import("@firebase/auth");

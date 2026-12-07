@@ -1,5 +1,5 @@
-/** Sign-in screen (accounts spec §6.1, §6.2): Google or an email link. Sample
- * mode (no Firebase env) starts a labelled stub session instead. */
+/** Sign-in screen (accounts spec §6.1, §6.2): Google or an email link. Without
+ * the Firebase settings it says so and offers no sign-in (§5.6, v1.2). */
 "use client";
 
 import { useRouter } from "next/navigation";
@@ -32,6 +32,18 @@ export default function SignInPage() {
   }, [sentTo]);
 
   if (status === "loading" || status === "signedIn") return null;
+
+  if (!configured) {
+    return (
+      <SignInFrame>
+        <h1>Sign in</h1>
+        <p className={styles.err} role="alert">
+          This build is missing its Firebase settings, so sign-in is unavailable
+          (see .env.example).
+        </p>
+      </SignInFrame>
+    );
+  }
 
   const working: Busy = status === "registering" ? (busy ?? "google") : busy;
 
@@ -107,50 +119,41 @@ export default function SignInPage() {
           <>
             <Spinner /> Signing in…
           </>
-        ) : configured ? (
-          "Continue with Google"
         ) : (
-          "Continue (sample mode)"
+          "Continue with Google"
         )}
       </button>
-      {configured ? (
-        <form onSubmit={onEmail} noValidate>
-          <p className={styles.or}>or</p>
-          <label className={styles.label} htmlFor="email">
-            Email
-          </label>
-          <input
-            id="email"
-            className={styles.input}
-            type="email"
-            autoComplete="email"
-            value={email}
-            disabled={working !== null}
-            onChange={(event) => {
-              setEmail(event.target.value);
-            }}
-          />
-          <button
-            type="submit"
-            className={styles.provider}
-            disabled={working !== null}
-            aria-busy={working === "email"}
-          >
-            {working === "email" ? (
-              <>
-                <Spinner /> Sending…
-              </>
-            ) : (
-              "Email me a sign-in link"
-            )}
-          </button>
-        </form>
-      ) : (
-        <p className={styles.hint}>
-          Firebase isn&apos;t configured in this build; a labelled sample
-          session is used instead (see .env.example).
-        </p>
-      )}
+      <form onSubmit={onEmail} noValidate>
+        <p className={styles.or}>or</p>
+        <label className={styles.label} htmlFor="email">
+          Email
+        </label>
+        <input
+          id="email"
+          className={styles.input}
+          type="email"
+          autoComplete="email"
+          value={email}
+          disabled={working !== null}
+          onChange={(event) => {
+            setEmail(event.target.value);
+          }}
+        />
+        <button
+          type="submit"
+          className={styles.provider}
+          disabled={working !== null}
+          aria-busy={working === "email"}
+        >
+          {working === "email" ? (
+            <>
+              <Spinner /> Sending…
+            </>
+          ) : (
+            "Email me a sign-in link"
+          )}
+        </button>
+      </form>
       {error && (
         <p className={styles.err} role="alert">
           {error}

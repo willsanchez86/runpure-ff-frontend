@@ -1,6 +1,5 @@
-/** Sign-in screen tests (foundation spec §5): stub mode without Firebase env. */
+/** Sign-in screen without the Firebase settings (accounts spec §5.6, v1.2): no sign-in is offered. */
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { AuthProvider } from "@/lib/auth/AuthProvider";
 import SignInPage from "./page";
@@ -10,16 +9,16 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace }),
 }));
 
-test("sample mode offers the labelled stub sign-in and lands in the app", async () => {
+test("without the Firebase settings it says so and offers no way to sign in", async () => {
   render(
     <AuthProvider>
       <SignInPage />
     </AuthProvider>,
   );
-  const button = await screen.findByRole("button", {
-    name: "Continue (sample mode)",
-  });
-  expect(screen.queryByText(/Invite only/)).toBeNull();
-  await userEvent.click(button);
-  expect(replace).toHaveBeenCalledWith("/players");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "This build is missing its Firebase settings",
+  );
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(replace).not.toHaveBeenCalled();
 });

@@ -1,5 +1,5 @@
-/** The watched-only filter on the Players screen, on sample data (watch-list
- * spec §4.3; WL-12). */
+/** The watched-only filter on the Players screen, on the world fixture through a test data source
+ * (watch-list spec §4.3; WL-12). */
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -11,6 +11,18 @@ import { PlayersScreen } from "./PlayersScreen";
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
+
+// the app's source calls the API; these tests use the fixture source and its season
+vi.mock("@/lib/api/sources", async () => {
+  const { fixtureSource } = await import("@/test/fixtures/source");
+  const { SAMPLE } = await import("@/test/fixtures/world");
+  const { seasonsThrough } = await import("@/lib/season");
+  return {
+    dataSource: fixtureSource,
+    CURRENT_SEASON: SAMPLE.season,
+    SEASONS: seasonsThrough(SAMPLE.season),
+  };
+});
 
 function show() {
   const client = new QueryClient({
@@ -65,7 +77,7 @@ test("WL-12: the filter shows exactly the starred players and team defenses, and
   );
   const runner = season.players.find((player) => player.position === "RB");
   const defense = season.players.find((player) => player.position === "DEF");
-  if (!runner || !defense) throw new Error("sample needs an RB and a DEF");
+  if (!runner || !defense) throw new Error("the fixture needs an RB and a DEF");
   for (const id of [runner.id, defense.id, "gone-1"])
     await dataSource.setWatched(id, true);
 

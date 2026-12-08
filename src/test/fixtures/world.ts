@@ -4,7 +4,7 @@
  * year; each player's season stream by (id, year), so results are identical regardless of which season a
  * test asks for first.
  *
- * Limits: regular season only (no PRE/POST games), and injury status exists only for the season in
+ * Limits: regular season only (no POST games), and injury status exists only for the season in
  * SAMPLE. */
 import type {
   Game,

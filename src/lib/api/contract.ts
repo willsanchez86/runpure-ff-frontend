@@ -170,11 +170,11 @@ export type StatLine =
   | DefStatLine
   | IdpStatLine;
 
-/** One game of a season, all phases (NFL spec §6). */
+/** One game of a season, regular season or postseason; nflverse carries no preseason (NFL spec §6). */
 export interface Game {
   id: string;
   season: number;
-  phase: "PRE" | "REG" | "POST";
+  phase: "REG" | "POST";
   week: number;
   /** ISO instant; rendered in Eastern time. */
   kickoff: string;

@@ -108,7 +108,6 @@ describe("phase navigation", () => {
     ];
     expect(phaseWeeks(games, "REG")).toEqual([1, 3]);
     expect(phaseWeeks(games, "POST")).toEqual([19]);
-    expect(phaseWeeks(games, "PRE")).toEqual([]);
   });
 
   it("a hand-picked phase opens on its first unplayed week", () => {

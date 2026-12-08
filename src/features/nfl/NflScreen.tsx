@@ -20,7 +20,6 @@ import {
 import styles from "./nfl.module.css";
 
 const PHASES: { value: Phase; label: string }[] = [
-  { value: "PRE", label: "Preseason" },
   { value: "REG", label: "Regular" },
   { value: "POST", label: "Postseason" },
 ];
@@ -176,12 +175,8 @@ export function NflScreen() {
         <div className={styles.emptybox}>
           <b>No games in this week</b>
           The {String(model.season)} feed carries no{" "}
-          {slate.phase === "PRE"
-            ? "preseason"
-            : slate.phase === "POST"
-              ? "postseason"
-              : "regular-season"}{" "}
-          games for week {String(slate.week)}.
+          {slate.phase === "POST" ? "postseason" : "regular-season"} games for
+          week {String(slate.week)}.
         </div>
       )}
 

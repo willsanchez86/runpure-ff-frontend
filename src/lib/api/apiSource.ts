@@ -218,7 +218,7 @@ async function fetchSeason(season: number): Promise<SeasonData> {
     statLines,
     games: gamesData.games.map((game) => ({
       ...game,
-      phase: game.phase as "PRE" | "REG" | "POST",
+      phase: game.phase as "REG" | "POST",
       homeScore: game.homeScore ?? null,
       awayScore: game.awayScore ?? null,
       stadium: game.stadium ?? null,

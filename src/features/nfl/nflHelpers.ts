@@ -4,7 +4,7 @@ import type { Game } from "@/lib/api/contract";
 import type { TeamInfo } from "@/lib/scoring/types";
 
 /** A season phase as the contract carries it. */
-export type Phase = "PRE" | "REG" | "POST";
+export type Phase = "REG" | "POST";
 
 /** The slate on screen: one phase + one week. */
 export interface Slate {

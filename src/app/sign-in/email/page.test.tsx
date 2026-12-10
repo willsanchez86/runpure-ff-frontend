@@ -10,12 +10,24 @@ const link = vi.hoisted(() => ({
   finishLink: vi.fn(),
 }));
 vi.mock("@/lib/auth/emailLink", () => link);
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+const auth = vi.hoisted(() => ({
+  replace: vi.fn(),
+  problem: null as string | null,
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: auth.replace }),
+}));
 vi.mock("@/lib/auth/AuthProvider", () => ({
-  useAuth: () => ({ status: "signedOut", configured: true }),
+  useAuth: () => ({
+    status: "signedOut",
+    configured: true,
+    problem: auth.problem,
+  }),
 }));
 
 beforeEach(() => {
+  auth.replace.mockReset();
+  auth.problem = null;
   link.isLink.mockReset().mockResolvedValue(true);
   link.savedEmail.mockReset().mockReturnValue(null);
   link.finishLink.mockReset().mockResolvedValue(undefined);
@@ -40,7 +52,7 @@ test("another browser asks for the email; a wrong one is refused", async () => {
   await userEvent.type(await screen.findByLabelText("Email"), "b@x.test");
   await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "That isn't the email this link was sent to.",
+    "That email doesn't match the sign-in link. Enter the email the link was sent to.",
   );
   expect(screen.getByLabelText("Email")).toHaveValue("b@x.test");
 });
@@ -52,4 +64,27 @@ test("an old link offers a new one", async () => {
   expect(
     await screen.findByRole("link", { name: "Get a new link" }),
   ).toHaveAttribute("href", "/sign-in");
+});
+
+test("a sign-in the API refused after the link worked goes to /sign-in", async () => {
+  link.savedEmail.mockReturnValue("a@x.test");
+  const { rerender } = render(<EmailLinkPage />);
+  await waitFor(() => {
+    expect(link.finishLink).toHaveBeenCalledOnce();
+  });
+  auth.problem = "We couldn't sign you in. Try again.";
+  rerender(<EmailLinkPage />);
+  await waitFor(() => {
+    expect(auth.replace).toHaveBeenCalledWith("/sign-in");
+  });
+});
+
+test("a refusal with its own message shows that message", async () => {
+  link.finishLink.mockRejectedValueOnce({ code: "auth/too-many-requests" });
+  render(<EmailLinkPage />);
+  await userEvent.type(await screen.findByLabelText("Email"), "a@x.test");
+  await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Too many sign-in attempts. Wait a few minutes, then try again.",
+  );
 });

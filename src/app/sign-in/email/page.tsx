@@ -5,9 +5,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { Loading } from "@/components/Loading";
 import { Spinner } from "@/components/Spinner";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import { linkProblem, type LinkProblem } from "@/lib/auth/authErrors";
+import {
+  LINK_EXPIRED,
+  OFFLINE,
+  WRONG_EMAIL,
+  firebaseMessage,
+  linkProblem,
+  type LinkProblem,
+} from "@/lib/auth/authErrors";
 import { finishLink, isLink, savedEmail } from "@/lib/auth/emailLink";
 import { SignInFrame } from "../SignInFrame";
 import styles from "../page.module.css";
@@ -16,17 +24,22 @@ type View = "working" | "ask" | "expired";
 
 /** Opened from the emailed link; goes to the app once sign-in is done. */
 export default function EmailLinkPage() {
-  const { status, configured } = useAuth();
+  const { status, configured, problem: signInProblem } = useAuth();
   const router = useRouter();
   const [view, setView] = useState<View>("working");
   const [problem, setProblem] = useState<LinkProblem | null>(null);
+  // the message for a problem of kind "other"
+  const [otherMessage, setOtherMessage] = useState("");
   const [email, setEmail] = useState("");
   const started = useRef(false);
 
   useEffect(() => {
     if (status === "signedIn") router.replace("/players");
     if (status === "signedOut" && !configured) router.replace("/sign-in");
-  }, [status, configured, router]);
+    // the API refused the sign-in after the link worked: /sign-in says why
+    if (status === "signedOut" && signInProblem && started.current)
+      router.replace("/sign-in");
+  }, [status, configured, signInProblem, router]);
 
   const finish = async (address: string) => {
     setView("working");
@@ -37,6 +50,7 @@ export default function EmailLinkPage() {
       console.error("Email link sign-in failed:", error);
       const why = linkProblem(error);
       setProblem(why);
+      setOtherMessage(firebaseMessage(error, LINK_EXPIRED));
       setView(why === "expired" ? "expired" : "ask");
       setEmail(address);
     }
@@ -57,15 +71,14 @@ export default function EmailLinkPage() {
     })();
   }, [status, configured]);
 
-  if (status === "loading" || status === "signedIn") return null;
+  if (status === "loading") return <Loading text="Loading…" />;
+  if (status === "signedIn") return <Loading text="Signing in…" />;
 
   if (view === "expired") {
     return (
       <SignInFrame>
         <h1>Link not valid</h1>
-        <p className={styles.lede}>
-          This link has expired or was already used.
-        </p>
+        <p className={styles.lede}>{LINK_EXPIRED}</p>
         <Link className={styles.provider} href="/sign-in">
           Get a new link
         </Link>
@@ -116,8 +129,10 @@ export default function EmailLinkPage() {
       {problem !== null && (
         <p className={styles.err} role="alert">
           {problem === "wrongEmail"
-            ? "That isn't the email this link was sent to."
-            : "Can't connect. Check your internet and try again."}
+            ? WRONG_EMAIL
+            : problem === "offline"
+              ? OFFLINE
+              : otherMessage}
         </p>
       )}
     </SignInFrame>

@@ -4,9 +4,16 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { Loading } from "@/components/Loading";
 import { Spinner } from "@/components/Spinner";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import { googleMessage, isCancelled, sendMessage } from "@/lib/auth/authErrors";
+import {
+  EMAIL_FORMAT,
+  GOOGLE_DIDNT_FINISH,
+  LINK_NOT_SENT,
+  firebaseMessage,
+  isCancelled,
+} from "@/lib/auth/authErrors";
 import { forgetEmail, sendLink } from "@/lib/auth/emailLink";
 import { SignInFrame } from "./SignInFrame";
 import styles from "./page.module.css";
@@ -15,7 +22,8 @@ type Busy = "google" | "email" | null;
 
 /** Renders signed out; goes to the app once sign-in is done. */
 export default function SignInPage() {
-  const { status, configured, signInWithGoogle } = useAuth();
+  const { status, configured, problem, clearProblem, signInWithGoogle } =
+    useAuth();
   const router = useRouter();
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +39,8 @@ export default function SignInPage() {
     if (sentTo !== null) heading.current?.focus();
   }, [sentTo]);
 
-  if (status === "loading" || status === "signedIn") return null;
+  if (status === "loading") return <Loading text="Loading…" />;
+  if (status === "signedIn") return <Loading text="Signing in…" />;
 
   if (!configured) {
     return (
@@ -46,16 +55,19 @@ export default function SignInPage() {
   }
 
   const working: Busy = status === "registering" ? (busy ?? "google") : busy;
+  // this page's own error, or why the last sign-in ended (§6.1)
+  const alert = error ?? problem;
 
   const onGoogle = () => {
     setBusy("google");
     setError(null);
+    clearProblem();
     signInWithGoogle()
       .catch((err: unknown) => {
         // the person closed the popup: not a failure
         if (isCancelled(err)) return;
         console.error("Google sign-in failed:", err);
-        setError(googleMessage(err));
+        setError(firebaseMessage(err, GOOGLE_DIDNT_FINISH));
       })
       .finally(() => {
         setBusy(null);
@@ -66,8 +78,9 @@ export default function SignInPage() {
     event.preventDefault();
     const address = email.trim();
     setError(null);
+    clearProblem();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
-      setError("Enter a valid email address.");
+      setError(EMAIL_FORMAT);
       return;
     }
     setBusy("email");
@@ -77,7 +90,7 @@ export default function SignInPage() {
       })
       .catch((err: unknown) => {
         console.error("Sending the sign-in link failed:", err);
-        setError(sendMessage(err));
+        setError(firebaseMessage(err, LINK_NOT_SENT));
       })
       .finally(() => {
         setBusy(null);
@@ -158,9 +171,9 @@ export default function SignInPage() {
           )}
         </button>
       </form>
-      {error && (
+      {alert && (
         <p className={styles.err} role="alert">
-          {error}
+          {alert}
         </p>
       )}
     </SignInFrame>

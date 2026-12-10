@@ -1,5 +1,5 @@
 /** Sign-in page with Firebase configured (accounts spec §6.1, §6.2). */
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import SignInPage from "./page";
@@ -8,12 +8,16 @@ const fake = vi.hoisted(() => ({
   google: vi.fn(),
   send: vi.fn(),
   status: "signedOut",
+  problem: null as string | null,
+  clearProblem: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("@/lib/auth/AuthProvider", () => ({
   useAuth: () => ({
     status: fake.status,
     configured: true,
+    problem: fake.problem,
+    clearProblem: fake.clearProblem,
     signInWithGoogle: fake.google,
   }),
 }));
@@ -24,6 +28,8 @@ vi.mock("@/lib/auth/emailLink", () => ({
 
 beforeEach(() => {
   fake.status = "signedOut";
+  fake.problem = null;
+  fake.clearProblem.mockReset();
   fake.google.mockReset().mockReturnValue(new Promise(() => {}));
   fake.send.mockReset().mockResolvedValue(undefined);
 });
@@ -51,7 +57,7 @@ test("closing the pop-up is not an error; a failure is", async () => {
   render(<SignInPage />);
   await userEvent.click(google());
   expect(screen.queryByRole("alert")).toBeNull();
-  fake.google.mockRejectedValueOnce({ code: "auth/internal-error" });
+  fake.google.mockRejectedValueOnce({ code: "auth/missing-or-invalid-nonce" });
   await userEvent.click(google());
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Google sign-in didn't finish. Try again.",
@@ -79,7 +85,7 @@ test("a bad address is never sent; the daily limit is explained", async () => {
   await userEvent.click(button);
   expect(fake.send).not.toHaveBeenCalled();
   expect(screen.getByRole("alert")).toHaveTextContent(
-    "Enter a valid email address.",
+    "Enter an email address in the correct format, like name@example.com",
   );
   fake.send.mockRejectedValue({ code: "auth/quota-exceeded" });
   await userEvent.type(screen.getByLabelText("Email"), "@x.test");
@@ -87,4 +93,37 @@ test("a bad address is never sent; the daily limit is explained", async () => {
   expect(screen.getByRole("alert")).toHaveTextContent(
     "We can't send more sign-in emails right now.",
   );
+});
+
+test("why the last sign-in ended is shown; a new attempt clears it", async () => {
+  fake.problem = "We couldn't sign you in. Try again.";
+  render(<SignInPage />);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "We couldn't sign you in. Try again.",
+  );
+  await userEvent.click(google());
+  expect(fake.clearProblem).toHaveBeenCalled();
+});
+
+test("while the session is checked, a loading message shows instead of a blank page", () => {
+  fake.status = "loading";
+  render(<SignInPage />);
+  expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+});
+
+test("the Google button stays busy until sign-in ends", async () => {
+  let finish: () => void = () => {};
+  fake.google.mockReturnValue(
+    new Promise<void>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  render(<SignInPage />);
+  await userEvent.click(google());
+  expect(google()).toBeDisabled();
+  expect(google()).toHaveTextContent("Signing in…");
+  finish();
+  await waitFor(() => {
+    expect(google()).toBeEnabled();
+  });
 });

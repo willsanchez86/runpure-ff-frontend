@@ -54,3 +54,23 @@ test("while signIn is being sent, no problem is shown yet", () => {
   expect(screen.getByRole("status")).toHaveTextContent("Signing in…");
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+test("the reason shown matches the failure: server error, rate limit", () => {
+  fake.me.error = new GqlError("Me", "x", 500, null);
+  const { unmount } = show();
+  expect(
+    screen.getByText("Something went wrong on our side. Try again later."),
+  ).toBeInTheDocument();
+  unmount();
+  fake.me.error = new GqlError("Me", "x", 429, null);
+  show();
+  expect(
+    screen.getByText("Too many requests. Wait a minute, then try again."),
+  ).toBeInTheDocument();
+});
+
+test("while the account is checked, a loading message shows", () => {
+  fake.me.isLoading = true;
+  show();
+  expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+});

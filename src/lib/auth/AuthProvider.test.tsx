@@ -1,5 +1,7 @@
 /** Session behavior (accounts spec §5), with Firebase and the API faked. */
 import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { emitAuthEvent } from "@/lib/api/authEvents";
 import { queryClient } from "@/lib/api/queryClient";
@@ -9,6 +11,8 @@ const fake = vi.hoisted(() => ({
   listener: null as null | ((user: unknown) => void),
   signOut: vi.fn(),
   record: vi.fn(),
+  redirect: vi.fn(),
+  popup: vi.fn(),
 }));
 vi.mock("./firebase", () => ({
   isFirebaseConfigured: true,
@@ -20,6 +24,10 @@ vi.mock("@firebase/auth", () => ({
     return () => {};
   },
   signOut: fake.signOut,
+  getRedirectResult: fake.redirect,
+  GoogleAuthProvider: vi.fn(),
+  signInWithPopup: fake.popup,
+  signInWithRedirect: vi.fn(),
 }));
 vi.mock("./recordSignIn", () => ({ recordSignIn: fake.record }));
 
@@ -31,7 +39,13 @@ const person = (uid: string, authTime = "t1") => ({
 });
 
 function Status() {
-  return <p>{useAuth().status}</p>;
+  const { status, problem } = useAuth();
+  return (
+    <>
+      <p>{status}</p>
+      <p data-testid="problem">{problem ?? ""}</p>
+    </>
+  );
 }
 
 async function start(firstUser: unknown) {
@@ -55,6 +69,8 @@ async function change(user: unknown) {
 beforeEach(() => {
   fake.listener = null;
   fake.signOut.mockReset();
+  fake.redirect.mockReset().mockResolvedValue(null);
+  fake.popup.mockReset().mockResolvedValue(undefined);
   fake.record.mockReset().mockResolvedValue({ id: "a", isOperator: false });
   localStorage.clear();
   queryClient.clear();
@@ -121,4 +137,104 @@ test("a refused token signs out and clears data", async () => {
     expect(fake.signOut).toHaveBeenCalledOnce();
   });
   expect(queryClient.getQueryData(["private"])).toBeUndefined();
+});
+
+const problem = () => screen.getByTestId("problem");
+
+test("a refusal while the sign-in is recorded says the sign-in was refused", async () => {
+  fake.record.mockReturnValue(new Promise(() => {}));
+  await start(null);
+  await change(person("a"));
+  await screen.findByText("registering");
+  act(() => {
+    emitAuthEvent("unauthorized");
+  });
+  await waitFor(() => {
+    expect(problem()).toHaveTextContent("We couldn't sign you in. Try again.");
+  });
+});
+
+test("a refusal after sign-in says the session ended", async () => {
+  await start(person("a"));
+  await screen.findByText("signedIn");
+  act(() => {
+    emitAuthEvent("unauthorized");
+  });
+  await waitFor(() => {
+    expect(problem()).toHaveTextContent(
+      "Your session has ended. Sign in again.",
+    );
+  });
+});
+
+test("a failed Google redirect says so; a cancelled one doesn't", async () => {
+  fake.redirect.mockRejectedValue({ code: "auth/internal-error" });
+  await start(null);
+  await waitFor(() => {
+    expect(problem()).toHaveTextContent(
+      "Something went wrong on our side. Try again later.",
+    );
+  });
+});
+
+test("a cancelled Google redirect shows nothing", async () => {
+  fake.redirect.mockRejectedValue({ code: "auth/popup-closed-by-user" });
+  await start(null);
+  expect(problem()).toHaveTextContent("");
+});
+
+test("signing in clears the last problem", async () => {
+  await start(person("a"));
+  await screen.findByText("signedIn");
+  act(() => {
+    emitAuthEvent("unauthorized");
+  });
+  await waitFor(() => {
+    expect(problem()).not.toHaveTextContent(/^$/);
+  });
+  await change(person("a", "t2"));
+  await waitFor(() => {
+    expect(problem()).toHaveTextContent(/^$/);
+  });
+});
+
+test("Google sign-in ends only once the sign-in is recorded", async () => {
+  let recorded: (me: unknown) => void = () => {};
+  fake.record.mockReturnValue(
+    new Promise((resolve) => {
+      recorded = resolve;
+    }),
+  );
+  function Trigger() {
+    const { signInWithGoogle } = useAuth();
+    const [ended, setEnded] = useState(false);
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          void signInWithGoogle().then(() => {
+            setEnded(true);
+          });
+        }}
+      >
+        {ended ? "ended" : "start"}
+      </button>
+    );
+  }
+  render(
+    <AuthProvider>
+      <Trigger />
+    </AuthProvider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "start" }));
+  await waitFor(() => {
+    expect(fake.record).toHaveBeenCalled();
+  });
+  expect(screen.getByRole("button")).toHaveTextContent("start");
+  act(() => {
+    recorded({ id: "a", isOperator: false });
+  });
+  expect(
+    await screen.findByRole("button", { name: "ended" }),
+  ).toBeInTheDocument();
 });

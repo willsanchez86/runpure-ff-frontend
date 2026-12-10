@@ -3,10 +3,12 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { Loading } from "@/components/Loading";
 import { Spinner } from "@/components/Spinner";
 import { GqlError } from "@/lib/api/gql";
 import { useMe } from "@/lib/api/hooks";
 import { useAuth } from "./AuthProvider";
+import { apiMessage } from "./authErrors";
 import styles from "./AccountGate.module.css";
 
 /** Sits inside RequireAuth, around the app shell's content. */
@@ -17,7 +19,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
 
   if (me.data) return <>{children}</>;
   // no flash of content while the account check runs
-  if (me.isLoading && !busy) return null;
+  if (me.isLoading && !busy) return <Loading text="Loading…" />;
   // signIn is still being sent: wait for it before saying anything is wrong
   if (recording) {
     return (
@@ -36,7 +38,8 @@ export function AccountGate({ children }: { children: ReactNode }) {
     setBusy(true);
     try {
       await retrySignIn();
-    } catch {
+    } catch (error) {
+      console.error("Try again failed:", error);
       await me.refetch();
     }
     setBusy(false);
@@ -53,7 +56,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
         <p>
           {noAccount
             ? "You're signed in, but we couldn't finish creating your account. No data is shown until it's done."
-            : "The app can't reach the server."}
+            : apiMessage(me.error)}
         </p>
         <button
           type="button"

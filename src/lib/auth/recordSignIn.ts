@@ -23,6 +23,10 @@ async function attempt(): Promise<Me> {
     } catch (error) {
       const ms = WAITS_MS.at(tries);
       if (ms === undefined || !canRetry(error)) throw error;
+      console.warn(
+        `Recording the sign-in failed; retry ${String(tries + 1)} in ${String(ms)} ms:`,
+        error,
+      );
       await wait(ms);
     }
   }

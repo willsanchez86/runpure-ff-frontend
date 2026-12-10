@@ -16,7 +16,14 @@ import {
 import type { User } from "@firebase/auth";
 import { onAuthEvent } from "@/lib/api/authEvents";
 import { clearSessionCache, queryClient } from "@/lib/api/queryClient";
-import { isPopupBlocked } from "./authErrors";
+import {
+  GOOGLE_DIDNT_FINISH,
+  SESSION_ENDED,
+  SIGN_IN_REFUSED,
+  firebaseMessage,
+  isCancelled,
+  isPopupBlocked,
+} from "./authErrors";
 import { forgetEmail } from "./emailLink";
 import { getFirebaseAuth, isFirebaseConfigured } from "./firebase";
 import { recordSignIn } from "./recordSignIn";
@@ -41,6 +48,10 @@ interface Session {
 interface AuthContextValue extends Session {
   /** False when the build lacks the Firebase settings; the sign-in screen says so. */
   configured: boolean;
+  /** Why the last sign-in ended; /sign-in shows it until the next attempt (§6.1). */
+  problem: string | null;
+  /** Clears `problem`; called when a new sign-in attempt starts. */
+  clearProblem: () => void;
   signInWithGoogle: () => Promise<void>;
   /** Sends signIn again (the "Try again" button). */
   retrySignIn: () => Promise<void>;
@@ -77,6 +88,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     recording: false,
   });
   const current = useRef<User | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  // the status the 401 handler reads: it runs outside React's render
+  const status = useRef<AuthStatus>("loading");
+  useEffect(() => {
+    status.current = session.status;
+  }, [session.status]);
+  const clearProblem = useCallback(() => {
+    setProblem(null);
+  }, []);
 
   const onUser = useCallback(async (user: User | null, first: boolean) => {
     // a different user, or none: the last one's data must not stay (ADR-0001)
@@ -87,6 +107,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(SIGNED_OUT);
       return;
     }
+    // a signed-in user has no sign-in problem left to show
+    setProblem(null);
     const display = displayOf(user);
     const isCurrent = () => current.current?.uid === user.uid;
     const { authTime } = await user.getIdTokenResult();
@@ -101,8 +123,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (confirmed) return;
     try {
       await register(user, isCurrent);
-    } catch {
+    } catch (error) {
       // AccountGate asks for `me` and shows what went wrong
+      console.error("Recording the sign-in failed:", error);
     }
     if (isCurrent())
       setSession({ status: "signedIn", user: display, recording: false });
@@ -135,8 +158,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       const auth = await getFirebaseAuth();
-      const { onAuthStateChanged } = await import("@firebase/auth");
+      const { onAuthStateChanged, getRedirectResult } =
+        await import("@firebase/auth");
       if (flags.cancelled) return;
+      // a Google sign-in that fell back to a redirect reports its failure here
+      getRedirectResult(auth).catch((error: unknown) => {
+        if (flags.cancelled || isCancelled(error)) return;
+        console.error("Google sign-in redirect failed:", error);
+        setProblem(firebaseMessage(error, GOOGLE_DIDNT_FINISH));
+      });
       let first = true;
       unsubscribe = onAuthStateChanged(auth, (user) => {
         void onUser(user, first);
@@ -153,7 +183,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () =>
       onAuthEvent((event) => {
         // the API refused the token: sign out, which leads to /sign-in
-        if (event === "unauthorized") void signOutUser();
+        if (event === "unauthorized") {
+          console.warn("The API refused the token; signing out");
+          // a sign-in still being recorded was refused; otherwise the session ended
+          setProblem(
+            status.current === "registering" ? SIGN_IN_REFUSED : SESSION_ENDED,
+          );
+          void signOutUser();
+        }
         // the API has no account: let AccountGate ask again and show its screen
         else if (queryClient.getQueryState(["me"])?.status === "success")
           void queryClient.resetQueries({ queryKey: ["me"] });
@@ -171,8 +208,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await signInWithPopup(auth, google);
     } catch (error) {
       if (!isPopupBlocked(error)) throw error;
+      console.warn("Google sign-in popup blocked; using a redirect instead");
+      // the page reloads after the redirect, so there is nothing to wait for
       await signInWithRedirect(auth, google);
+      return;
     }
+    // Sign-in ends when our server has recorded it. onUser started that call, so
+    // this joins it (one at a time); onUser and AccountGate report a failure.
+    await recordSignIn().catch(() => undefined);
   }, []);
 
   const retrySignIn = useCallback(async () => {
@@ -184,11 +227,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       ...session,
       configured: isFirebaseConfigured,
+      problem,
+      clearProblem,
       signInWithGoogle,
       retrySignIn,
       signOutUser,
     }),
-    [session, signInWithGoogle, retrySignIn, signOutUser],
+    [
+      session,
+      problem,
+      clearProblem,
+      signInWithGoogle,
+      retrySignIn,
+      signOutUser,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

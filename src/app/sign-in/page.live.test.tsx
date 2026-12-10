@@ -1,5 +1,5 @@
 /** Sign-in page with Firebase configured (accounts spec §6.1, §6.2). */
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import SignInPage from "./page";
@@ -109,4 +109,21 @@ test("while the session is checked, a loading message shows instead of a blank p
   fake.status = "loading";
   render(<SignInPage />);
   expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+});
+
+test("the Google button stays busy until sign-in ends", async () => {
+  let finish: () => void = () => {};
+  fake.google.mockReturnValue(
+    new Promise<void>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  render(<SignInPage />);
+  await userEvent.click(google());
+  expect(google()).toBeDisabled();
+  expect(google()).toHaveTextContent("Signing in…");
+  finish();
+  await waitFor(() => {
+    expect(google()).toBeEnabled();
+  });
 });

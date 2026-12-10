@@ -209,8 +209,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       if (!isPopupBlocked(error)) throw error;
       console.warn("Google sign-in popup blocked; using a redirect instead");
+      // the page reloads after the redirect, so there is nothing to wait for
       await signInWithRedirect(auth, google);
+      return;
     }
+    // Sign-in ends when our server has recorded it. onUser started that call, so
+    // this joins it (one at a time); onUser and AccountGate report a failure.
+    await recordSignIn().catch(() => undefined);
   }, []);
 
   const retrySignIn = useCallback(async () => {

@@ -1,5 +1,7 @@
 /** Session behavior (accounts spec §5), with Firebase and the API faked. */
 import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { emitAuthEvent } from "@/lib/api/authEvents";
 import { queryClient } from "@/lib/api/queryClient";
@@ -10,6 +12,7 @@ const fake = vi.hoisted(() => ({
   signOut: vi.fn(),
   record: vi.fn(),
   redirect: vi.fn(),
+  popup: vi.fn(),
 }));
 vi.mock("./firebase", () => ({
   isFirebaseConfigured: true,
@@ -22,6 +25,9 @@ vi.mock("@firebase/auth", () => ({
   },
   signOut: fake.signOut,
   getRedirectResult: fake.redirect,
+  GoogleAuthProvider: vi.fn(),
+  signInWithPopup: fake.popup,
+  signInWithRedirect: vi.fn(),
 }));
 vi.mock("./recordSignIn", () => ({ recordSignIn: fake.record }));
 
@@ -64,6 +70,7 @@ beforeEach(() => {
   fake.listener = null;
   fake.signOut.mockReset();
   fake.redirect.mockReset().mockResolvedValue(null);
+  fake.popup.mockReset().mockResolvedValue(undefined);
   fake.record.mockReset().mockResolvedValue({ id: "a", isOperator: false });
   localStorage.clear();
   queryClient.clear();
@@ -189,4 +196,45 @@ test("signing in clears the last problem", async () => {
   await waitFor(() => {
     expect(problem()).toHaveTextContent(/^$/);
   });
+});
+
+test("Google sign-in ends only once the sign-in is recorded", async () => {
+  let recorded: (me: unknown) => void = () => {};
+  fake.record.mockReturnValue(
+    new Promise((resolve) => {
+      recorded = resolve;
+    }),
+  );
+  function Trigger() {
+    const { signInWithGoogle } = useAuth();
+    const [ended, setEnded] = useState(false);
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          void signInWithGoogle().then(() => {
+            setEnded(true);
+          });
+        }}
+      >
+        {ended ? "ended" : "start"}
+      </button>
+    );
+  }
+  render(
+    <AuthProvider>
+      <Trigger />
+    </AuthProvider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "start" }));
+  await waitFor(() => {
+    expect(fake.record).toHaveBeenCalled();
+  });
+  expect(screen.getByRole("button")).toHaveTextContent("start");
+  act(() => {
+    recorded({ id: "a", isOperator: false });
+  });
+  expect(
+    await screen.findByRole("button", { name: "ended" }),
+  ).toBeInTheDocument();
 });

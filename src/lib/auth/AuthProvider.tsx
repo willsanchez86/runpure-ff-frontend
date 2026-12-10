@@ -101,8 +101,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (confirmed) return;
     try {
       await register(user, isCurrent);
-    } catch {
+    } catch (error) {
       // AccountGate asks for `me` and shows what went wrong
+      console.error("Recording the sign-in failed:", error);
     }
     if (isCurrent())
       setSession({ status: "signedIn", user: display, recording: false });
@@ -153,7 +154,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () =>
       onAuthEvent((event) => {
         // the API refused the token: sign out, which leads to /sign-in
-        if (event === "unauthorized") void signOutUser();
+        if (event === "unauthorized") {
+          console.warn("The API refused the token; signing out");
+          void signOutUser();
+        }
         // the API has no account: let AccountGate ask again and show its screen
         else if (queryClient.getQueryState(["me"])?.status === "success")
           void queryClient.resetQueries({ queryKey: ["me"] });
@@ -171,6 +175,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await signInWithPopup(auth, google);
     } catch (error) {
       if (!isPopupBlocked(error)) throw error;
+      console.warn("Google sign-in popup blocked; using a redirect instead");
       await signInWithRedirect(auth, google);
     }
   }, []);

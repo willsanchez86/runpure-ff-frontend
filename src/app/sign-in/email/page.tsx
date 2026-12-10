@@ -34,6 +34,7 @@ export default function EmailLinkPage() {
     try {
       await finishLink(address, window.location.href);
     } catch (error) {
+      console.error("Email link sign-in failed:", error);
       const why = linkProblem(error);
       setProblem(why);
       setView(why === "expired" ? "expired" : "ask");

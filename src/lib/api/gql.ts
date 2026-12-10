@@ -94,6 +94,7 @@ export async function gqlRequest<TData, TVariables>(
   if (!url) throw new GqlError(op, "NEXT_PUBLIC_API_URL is not set.");
 
   const token = await idToken();
+  const started = performance.now();
   const res = await fetch(url, {
     method: "POST",
     ...(options.timeoutMs === undefined
@@ -107,10 +108,21 @@ export async function gqlRequest<TData, TVariables>(
       ...(variables === undefined ? {} : { variables }),
       extensions: { persistedQuery: { version: 1, sha256Hash: hash } },
     }),
+  }).catch((error: unknown) => {
+    // no response: offline, CORS, timeout or the API is down
+    console.error(
+      `${op}: no response after ${String(Math.round(performance.now() - started))} ms:`,
+      error,
+    );
+    throw error;
   });
 
   if (!res.ok) {
     const code = await errorCode(res);
+    // a request sent without a token is a different bug from a refused token
+    console.error(
+      `${op} failed: HTTP ${String(res.status)}${code ? ` ${code}` : ""}${token ? "" : " (sent without a token)"}`,
+    );
     if (res.status === 401) emitAuthEvent("unauthorized");
     if (code === "ACCOUNT_REQUIRED") emitAuthEvent("accountRequired");
     throw new GqlError(

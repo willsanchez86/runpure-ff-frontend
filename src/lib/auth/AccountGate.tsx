@@ -36,7 +36,8 @@ export function AccountGate({ children }: { children: ReactNode }) {
     setBusy(true);
     try {
       await retrySignIn();
-    } catch {
+    } catch (error) {
+      console.error("Try again failed:", error);
       await me.refetch();
     }
     setBusy(false);

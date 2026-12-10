@@ -52,7 +52,10 @@ export default function SignInPage() {
     setError(null);
     signInWithGoogle()
       .catch((err: unknown) => {
-        if (!isCancelled(err)) setError(googleMessage(err));
+        // the person closed the popup: not a failure
+        if (isCancelled(err)) return;
+        console.error("Google sign-in failed:", err);
+        setError(googleMessage(err));
       })
       .finally(() => {
         setBusy(null);
@@ -73,6 +76,7 @@ export default function SignInPage() {
         setSentTo(address);
       })
       .catch((err: unknown) => {
+        console.error("Sending the sign-in link failed:", err);
         setError(sendMessage(err));
       })
       .finally(() => {
